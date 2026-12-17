@@ -65,9 +65,9 @@ function legs(ctx: Ctx, s: number, phase: number, color: string, w: number, reac
       const baseX = (0.25 - i * 0.28) * s;
       const ang = (-0.9 + i * 0.9) * -1 + swing;
       const kx = baseX + Math.cos(ang) * 0.1 * s;
-      const ky = side * (0.32 * s);
-      const fx = baseX + Math.sin(ang - (i - 1) * 0.6) * 0.42 * s * reach;
-      const fy = side * (0.72 * s * reach);
+      const ky = side * (0.26 * s);
+      const fx = baseX + Math.sin(ang - (i - 1) * 0.6) * 0.34 * s * reach;
+      const fy = side * (0.52 * s * reach);
       line(ctx, [baseX, side * 0.08 * s, kx, ky, fx, fy], color, w);
     }
   }
@@ -133,7 +133,7 @@ export function drawAnt(ctx: Ctx, o: AntOpts) {
     case 'archer': abd = 0.3; head = 0.15; break;
   }
   const outline = 'rgba(8,5,3,0.85)';
-  legs(ctx, s, o.phase, outline, lw * 1.9, legReach);
+  legs(ctx, s, o.phase, outline, lw * 1.6, legReach);
   legs(ctx, s, o.phase, lighten(shade, 25), lw * 1.05, legReach);
   // Abdomen
   const ax = -0.3 * s;

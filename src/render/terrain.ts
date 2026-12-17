@@ -83,8 +83,11 @@ function paintBase(ctx: Ctx, m: GameMap, ox: number, oy: number, size: number) {
       const big = vnoise(wx, wy, 220, seed + 1);
       const mid = vnoise(wx, wy, 70, seed + 2);
       const fine = vnoise(wx, wy, 14, seed + 3);
-      // Grass edges are ragged instead of following the tile grid.
-      let g = grassness(m, wx, wy) + (mid - 0.5) * 0.7 + (fine - 0.5) * 0.25;
+      // Grass edges are ragged instead of following the tile grid: the
+      // lookup point is pushed around by noise before sampling the tiles.
+      const warpX = (vnoise(wx, wy, 48, seed + 5) - 0.5) * 44;
+      const warpY = (vnoise(wx, wy, 48, seed + 6) - 0.5) * 44;
+      let g = grassness(m, wx + warpX, wy + warpY) + (mid - 0.5) * 0.5 + (fine - 0.5) * 0.25;
       g = Math.max(0, Math.min(1, (g - 0.25) * 1.9));
       const light = (big - 0.5) * 26 + (mid - 0.5) * 18 + (fine - 0.5) * 10;
       // Warm soil, with damp darker patches.
