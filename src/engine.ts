@@ -1,7 +1,8 @@
+import {UndergroundColony,supplyTick,ROOM_DEFS,type Chamber,type UndergroundSnapshot} from './underground.js';
 import {FACTIONS,UNITS,BUILDINGS,TECHS,DIFFICULTY,RESOURCES, type Resource,type Wallet,type Faction,type UnitKind,type BuildingKind,type Tech,type Biome,type Difficulty} from './data.js';
 export const W=2200,H=1440,CELL=40,COLS=Math.ceil(W/CELL),ROWS=Math.ceil(H/CELL);
 export type Point={x:number,y:number};
-type Order={type:'move'|'attack'|'gather'|'attackMove'|'patrol'|'hold'|'stop',x?:number,y?:number,target?:number,origin?:Point};
+type Order={type:'move'|'attack'|'gather'|'attackMove'|'patrol'|'hold'|'stop'|'enter',x?:number,y?:number,target?:number,origin?:Point};
 export type Entity = Point & {id:number,team:number,kind:UnitKind|BuildingKind,category:'unit'|'building',hp:number,maxHp:number,radius:number,angle:number,order:Order,path:Point[],pathKey:string,carry:number,carryType:Resource|null,returning:boolean,cooldown:number,age:number,xp:number,queue:{kind:UnitKind,remaining:number}[],buildLeft:number,rally:Point|null};
 export type Node = Point & {id:number,type:Resource,amount:number,max:number,radius:number};
 export type Obstacle=Point & {r:number,kind:'rock'|'root'|'log'};
@@ -14,10 +15,11 @@ export function random(seed:number){let s=seed>>>0;return ()=>{s=(s*1664525+1013
 const wallet=():Wallet=>({food:360,plant:270,protein:100,water:120,pheromone:25});
 export class Game{
  config:Config; entities:Entity[]=[]; nodes:Node[]=[]; obstacles:Obstacle[]=[]; colonies:Colony[]; nextId=1; elapsed=0; outcome:'playing'|'victory'|'defeat'='playing'; notices:string[]=[]; effects:{x:number,y:number,tx:number,ty:number,ttl:number,color:string}[]=[]; explored=new Uint8Array(COLS*ROWS); visible=new Uint8Array(COLS*ROWS); fogClock=0; rng:()=>number; spiderHome:Point={x:1100,y:720};
+ underground:UndergroundColony[]; undergroundRoster:Entity[][]=[[],[]]; supplyShortage=[0,0]; undergroundAiClock=35;
  private mapBlocked=new Uint8Array(COLS*ROWS);
  private spatial=new Map<string,Entity[]>();
  constructor(config:Partial<Config>={}){
-  this.config={...DEFAULT_CONFIG,...config};this.rng=random(this.config.seed);
+  this.config={...DEFAULT_CONFIG,...config};this.rng=random(this.config.seed);this.underground=[new UndergroundColony(this.config.seed,this.config.biome),new UndergroundColony(this.config.seed^0x12345,this.config.biome)];
   this.colonies=[{faction:this.config.faction,wallet:wallet(),tech:[],aiClock:2,raidClock:40},{faction:this.config.enemy,wallet:wallet(),tech:[],aiClock:2,raidClock:38}];
   if(this.config.mode==='sandbox')for(const r of RESOURCES)this.colonies[0].wallet[r]=99999;
   this.generate();this.updateFog();
@@ -48,8 +50,8 @@ export class Game{
   this.entities.push(e);if(category==='building')this.rebuildGrid();return e;
  }
  get(id:number|undefined){return this.entities.find(e=>e.id===id&&e.hp>0);}
- population(t:number){return this.entities.filter(e=>e.team===t&&e.category==='unit').length+this.entities.filter(e=>e.team===t).reduce((sum,e)=>sum+e.queue.length,0);}
- cap(t:number){return 22+this.entities.filter(e=>e.team===t&&e.kind==='nursery'&&e.buildLeft<=0).length*15;}
+ population(t:number){return (this.undergroundRoster[t]?.length??0)+this.entities.filter(e=>e.team===t&&e.category==='unit').length+this.entities.filter(e=>e.team===t).reduce((sum,e)=>sum+e.queue.length,0);}
+ cap(t:number){return 22+(this.underground[t]?.bonusCap??0)+this.entities.filter(e=>e.team===t&&e.kind==='nursery'&&e.buildLeft<=0).length*15;}
  cost(t:number,c:Partial<Wallet>){const out:Partial<Wallet>={};for(const r of RESOURCES)if(c[r])out[r]=Math.ceil(c[r]!*this.faction(t).cost);return out;}
  affordable(t:number,c:Partial<Wallet>){return RESOURCES.every(r=>this.colonies[t].wallet[r]>=(c[r]??0));}
  pay(t:number,c:Partial<Wallet>){if(!this.affordable(t,c))return false;for(const r of RESOURCES)this.colonies[t].wallet[r]-=c[r]??0;return true;}
@@ -57,11 +59,52 @@ export class Game{
  canPlace(t:number,k:BuildingKind,p:Point){const rad=BUILDINGS[k].radius;return k!=='queen'&&p.x>rad&&p.y>rad&&p.x<W-rad&&p.y<H-rad&&this.entities.some(e=>e.team===t&&e.category==='building'&&e.buildLeft<=0&&d(e,p)<335)&&!this.entities.some(e=>e.category==='building'&&d(e,p)<e.radius+rad+15)&&!this.obstacles.some(o=>d(o,p)<o.r+rad+10)&&!this.nodes.some(n=>n.amount>0&&d(n,p)<n.radius+rad+12);}
  build(t:number,k:BuildingKind,p:Point){if(!this.canPlace(t,k,p)){if(t===0)this.notify('Choose clear ground near your colony.');return false;}if(!this.pay(t,this.cost(t,BUILDINGS[k].cost))){if(t===0)this.notify('Insufficient resources.');return false;}this.spawn(k,t,p.x,p.y,true);if(t===0)this.notify(BUILDINGS[k].name+' under construction');return true;}
  train(t:number,b:Entity,k:UnitKind){const def=UNITS[k];if(b.team!==t||b.kind!==def.building||b.buildLeft>0||b.queue.length>=6||this.population(t)>=this.cap(t)||!this.pay(t,this.cost(t,def.cost))){if(t===0)this.notify('Cannot train: check resources, population and queue.');return false;}b.queue.push({kind:k,remaining:def.seconds*this.faction(t).train});return true;}
- research(t:number,k:Tech){const c=this.colonies[t];if(c.tech.includes(k)||!this.entities.some(e=>e.team===t&&e.kind==='research'&&e.buildLeft<=0)||!this.pay(t,this.cost(t,TECHS[k].cost)))return false;c.tech.push(k);if(k==='armor')for(const e of this.entities.filter(e=>e.team===t)){e.maxHp*=1.25;e.hp*=1.25;}if(t===0)this.notify('Evolution complete: '+TECHS[k].name);return true;}
+ research(t:number,k:Tech){const c=this.colonies[t];if(c.tech.includes(k)||!this.entities.some(e=>e.team===t&&e.kind==='research'&&e.buildLeft<=0)||!this.pay(t,this.cost(t,TECHS[k].cost)))return false;c.tech.push(k);if(k==='armor')for(const e of [...this.entities.filter(e=>e.team===t),...this.undergroundRoster[t]]){e.maxHp*=1.25;e.hp*=1.25;}if(t===0)this.notify('Evolution complete: '+TECHS[k].name);return true;}
  issue(ids:number[],order:Order,team=0){const es=ids.map(id=>this.get(id)).filter((e):e is Entity=>!!e&&e.team===team);
   const mov=es.filter(e=>e.category==='unit');
-  mov.forEach((e,i)=>{if(order.type==='gather'&&e.kind!=='worker')return;const next={...order};if((order.type==='move'||order.type==='attackMove')&&mov.length>1){const cols=Math.ceil(Math.sqrt(mov.length));next.x=(order.x??e.x)+(i%cols-(cols-1)/2)*25;next.y=(order.y??e.y)+(Math.floor(i/cols)-(Math.ceil(mov.length/cols)-1)/2)*25;}if(order.type==='patrol')next.origin={x:e.x,y:e.y};e.order=next;e.returning=false;e.path=[];e.pathKey='';});
+  mov.forEach((e,i)=>{if((order.type==='gather'||order.type==='enter')&&e.kind!=='worker')return;const next={...order};if((order.type==='move'||order.type==='attackMove')&&mov.length>1){const cols=Math.ceil(Math.sqrt(mov.length));next.x=(order.x??e.x)+(i%cols-(cols-1)/2)*25;next.y=(order.y??e.y)+(Math.floor(i/cols)-(Math.ceil(mov.length/cols)-1)/2)*25;}if(order.type==='patrol')next.origin={x:e.x,y:e.y};e.order=next;e.returning=false;e.path=[];e.pathKey='';});
   if(order.type==='move')for(const e of es.filter(e=>e.category==='building'))e.rally={x:order.x!,y:order.y!};
+ }
+ undergroundWorkFactor(t:number){return this.colonies[t].faction==='carpenter'?.7:this.colonies[t].faction==='army'?1.1:1;}
+ sendUnderground(t:number,count=1,preferred?:number[]){
+  if(this.outcome!=='playing'||!this.underground[t]||!Number.isInteger(count)||count<1)return 0;
+  const q=this.entities.find(e=>e.team===t&&e.kind==='queen'&&e.hp>0);if(!q)return 0;
+  const candidates=this.entities.filter(e=>e.team===t&&e.kind==='worker'&&e.hp>0&&e.order.type!=='enter'&&(!preferred||preferred.includes(e.id))).sort((a,b)=>d(a,q)-d(b,q)).slice(0,count);
+  for(const e of candidates)this.issue([e.id],{type:'enter',target:q.id},t);
+  if(t===0&&candidates.length)this.notify(candidates.length+' worker(s) heading underground');return candidates.length;
+ }
+ recallUnderground(t:number,id?:number){const u=this.underground[t];if(!u||this.outcome!=='playing')return false;const w=id===undefined?u.workers.find(w=>!w.recall):u.workers.find(w=>w.id===id);return !!w&&u.recall(w.id);}
+ queueUnderground(t:number,i:number,kind:'dig'|Chamber){if(!this.underground[t]||this.outcome!=='playing')return false;const u=this.underground[t],w=this.colonies[t].wallet,f=this.faction(t).cost,m=this.undergroundWorkFactor(t);return kind==='dig'?u.queueDig(i,w,f,m):u.queueRoom(i,kind,w,f,m);}
+ cancelUnderground(t:number,i:number){return this.outcome==='playing'&&!!this.underground[t]?.cancel(i,this.colonies[t].wallet);}
+ private descend(e:Entity){
+  if(!this.underground[e.team].admit(e.id))return;
+  if(e.carryType&&e.carry>0)this.colonies[e.team].wallet[e.carryType]+=e.carry;
+  const saved:Entity={...e,carry:0,carryType:null,returning:false,order:{type:'stop'},path:[],pathKey:''};
+  this.undergroundRoster[e.team].push(saved);e.hp=0;this.entities=this.entities.filter(a=>a.id!==e.id);
+ }
+ private undergroundTick(dt:number){
+  for(let t=0;t<2;t++){
+   const u=this.underground[t],q=this.entities.find(e=>e.team===t&&e.kind==='queen'&&e.hp>0);if(!q)continue;
+   const events=u.tick(dt,this.colonies[t].wallet,this.colonies[t].faction==='leaf'?1.4:1);
+   for(const ev of events){if(ev.type==='recalled'){
+    const w=this.undergroundRoster[t].find(e=>e.id===ev.worker);if(!w)continue;this.undergroundRoster[t]=this.undergroundRoster[t].filter(e=>e.id!==w.id);
+    const a=(w.id%12)*Math.PI/6;w.x=clamp(q.x+Math.cos(a)*(q.radius+26),20,W-20);w.y=clamp(q.y+Math.sin(a)*(q.radius+26),20,H-20);w.order={type:'stop'};w.path=[];w.pathKey='';this.entities.push(w);this.autoGather(w);if(t===0)this.notify('Worker returned to surface');
+   }else if(t===0)this.notify(ev.kind==='dig'?'Tunnel excavated':ROOM_DEFS[ev.kind as Chamber].name+' completed');}
+   const pop=this.entities.filter(e=>e.team===t&&e.category==='unit'&&e.hp>0).length+this.undergroundRoster[t].length;
+   const prev=this.supplyShortage[t],result=supplyTick(this.colonies[t].wallet,pop*(this.colonies[t].faction==='army'?1.15:1),u.foodSavings,prev,dt);this.supplyShortage[t]=result.shortage;q.hp-=result.damage;
+   if(t===0&&prev<2&&result.shortage>=2)this.notify('Supplies critically low — gather food and water!');
+   if(t===0&&prev>0&&result.shortage===0)this.notify('Colony supply restored');
+  }
+ }
+ private undergroundAI(dt:number){
+  this.undergroundAiClock-=dt;if(this.undergroundAiClock>0)return;this.undergroundAiClock=8;
+  const t=1,u=this.underground[t],surface=this.entities.filter(e=>e.team===t&&e.kind==='worker'&&e.order.type!=='enter').length;
+  if(u.workers.length+this.entities.filter(e=>e.team===t&&e.order.type==='enter').length<2&&surface>=6)this.sendUnderground(t,1);
+  if(!u.workers.length||u.jobs.length>=2)return;
+  const wet=u.entrance+2;
+  if(u.canDig(wet)&&u.count('cistern')===0)this.queueUnderground(t,wet,'dig');
+  else if(u.canBuild(wet)&&u.count('cistern')===0)this.queueUnderground(t,wet,'cistern');
+  else{const tile=u.cells.findIndex((c,i)=>u.canBuild(i));if(tile>=0){if(u.count('fungus')===0)this.queueUnderground(t,tile,'fungus');else if(u.count('nursery')===0&&this.population(t)>this.cap(t)-4)this.queueUnderground(t,tile,'nursery');}}
  }
  autoGather(e:Entity){const ns=this.nodes.filter(n=>n.amount>0).sort((a,b)=>d(e,a)-d(e,b));const used=new Map<number,number>();for(const u of this.entities.filter(u=>u.team===e.team&&u.kind==='worker'&&u.id!==e.id))if(u.order.target)used.set(u.order.target,(used.get(u.order.target)??0)+1);ns.sort((a,b)=>d(e,a)+70*(used.get(a.id)??0)-d(e,b)-70*(used.get(b.id)??0));if(ns[0]){e.order={type:'gather',target:ns[0].id};e.pathKey='';}}
  rebuildGrid(){this.mapBlocked.fill(0);for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){const p={x:x*CELL+CELL/2,y:y*CELL+CELL/2};if(this.obstacles.some(o=>d(o,p)<o.r+12)||this.entities.some(e=>e.category==='building'&&e.hp>0&&d(e,p)<e.radius-3))this.mapBlocked[y*COLS+x]=1;}}
@@ -102,6 +145,7 @@ export class Game{
  updateUnit(e:Entity,dt:number){
   const def=UNITS[e.kind as UnitKind],o=e.order;
   if(e.team===2){const target=this.enemy(e,def.vision);if(target)this.hit(e,target,def.damage,def.range,dt);else if(d(e,this.spiderHome)>25)this.move(e,this.spiderHome,dt);return;}
+  if(o.type==='enter'&&e.kind==='worker'){const q=this.get(o.target);if(!q||q.kind!=='queen'||q.team!==e.team){e.order={type:'stop'};return;}if(this.move(e,q,dt,q.radius+20))this.descend(e);return;}
   if(o.type==='gather'&&e.kind==='worker'){
    let node=this.nodes.find(n=>n.id===o.target);if(!node||node.amount<=0&&e.carry<=0){this.autoGather(e);return;}
    if(e.carry>=20||!node||node.amount<=0||e.returning){const depot=this.entities.filter(b=>b.team===e.team&&b.buildLeft<=0&&(b.kind==='queen'||b.kind==='storage')).sort((a,b)=>d(e,a)-d(e,b))[0];if(!depot)return;e.returning=true;if(this.move(e,depot,dt,depot.radius+15)){if(e.carryType)this.colonies[e.team].wallet[e.carryType]+=e.carry;e.carry=0;e.returning=false;e.carryType=null;if(!node||node.amount<=0)this.autoGather(e);}return;}
@@ -129,14 +173,17 @@ export class Game{
   }
   if(c.raidClock<=0){c.raidClock=42/factor;const enemyBase=this.entities.find(e=>e.team===0&&e.kind==='queen');const force=this.entities.filter(e=>e.team===1&&e.category==='unit'&&e.kind!=='worker');if(enemyBase&&force.length>=Math.max(3,Math.floor(5/factor))){this.issue(force.map(e=>e.id),{type:'attackMove',x:enemyBase.x,y:enemyBase.y},1);this.notify('Hostile colony is mobilizing!');}}
  }
- tick(dt:number){if(this.outcome!=='playing')return;dt=Math.min(dt,.1);this.elapsed+=dt;this.index();this.ai(dt);for(const e of [...this.entities]){if(e.hp<=0)continue;e.age+=dt;e.cooldown=Math.max(0,e.cooldown-dt);if(e.category==='building')this.updateBuilding(e,dt);else this.updateUnit(e,dt);}
+ tick(dt:number){if(this.outcome!=='playing')return;dt=Math.min(dt,.1);this.elapsed+=dt;this.index();this.ai(dt);this.undergroundAI(dt);for(const e of [...this.entities]){if(e.hp<=0)continue;e.age+=dt;e.cooldown=Math.max(0,e.cooldown-dt);if(e.category==='building')this.updateBuilding(e,dt);else this.updateUnit(e,dt);}
+  this.undergroundTick(dt);
   const dead=this.entities.filter(e=>e.hp<=0);for(const e of dead){if(e.kind==='queen')this.outcome=e.team===0?'defeat':'victory';if(e.kind==='spider')this.addNode('protein',e.x,e.y,450);}
   this.entities=this.entities.filter(e=>e.hp>0);if(dead.some(e=>e.category==='building'))this.rebuildGrid();this.effects=this.effects.filter(e=>(e.ttl-=dt)>0);this.fogClock-=dt;if(this.fogClock<=0){this.fogClock=.18;this.updateFog();}
  }
  updateFog(){this.visible.fill(0);for(const e of this.entities.filter(e=>e.team===0)){const r=e.category==='building'?215:UNITS[e.kind as UnitKind].vision;for(let y=Math.max(0,Math.floor((e.y-r)/CELL));y<=Math.min(ROWS-1,Math.floor((e.y+r)/CELL));y++)for(let x=Math.max(0,Math.floor((e.x-r)/CELL));x<=Math.min(COLS-1,Math.floor((e.x+r)/CELL));x++)if(d(e,{x:x*CELL+20,y:y*CELL+20})<r){const i=y*COLS+x;this.visible[i]=this.explored[i]=1;}}}
  cell(p:Point){return clamp(Math.floor(p.y/CELL),0,ROWS-1)*COLS+clamp(Math.floor(p.x/CELL),0,COLS-1);}
  seen(p:Point){return !!this.explored[this.cell(p)];} canSee(p:Point){return !!this.visible[this.cell(p)];}
- serialize(){return JSON.stringify({version:1,config:this.config,entities:this.entities,nodes:this.nodes,obstacles:this.obstacles,colonies:this.colonies,nextId:this.nextId,elapsed:this.elapsed,outcome:this.outcome,explored:Array.from(this.explored),spiderHome:this.spiderHome});}
- static restore(raw:string){const s=JSON.parse(raw);if(s.version!==1||!Array.isArray(s.entities)||!Array.isArray(s.nodes)||!Array.isArray(s.colonies)||s.explored?.length!==COLS*ROWS)throw Error('Unsupported or invalid save');const g=new Game(s.config);for(const k of ['entities','nodes','obstacles','colonies','nextId','elapsed','outcome','spiderHome'] as const)(g as any)[k]=s[k];g.explored=Uint8Array.from(s.explored);g.rebuildGrid();g.updateFog();return g;}
+ serialize(){return JSON.stringify({version:2,underground:this.underground.map(u=>u.snapshot()),undergroundRoster:this.undergroundRoster,supplyShortage:this.supplyShortage,undergroundAiClock:this.undergroundAiClock,config:this.config,entities:this.entities,nodes:this.nodes,obstacles:this.obstacles,colonies:this.colonies,nextId:this.nextId,elapsed:this.elapsed,outcome:this.outcome,explored:Array.from(this.explored),spiderHome:this.spiderHome});}
+ static restore(raw:string){const s=JSON.parse(raw);if((s.version!==1&&s.version!==2)||!Array.isArray(s.entities)||!Array.isArray(s.nodes)||!Array.isArray(s.colonies)||s.explored?.length!==COLS*ROWS)throw Error('Unsupported or invalid save');const g=new Game(s.config);for(const k of ['entities','nodes','obstacles','colonies','nextId','elapsed','outcome','spiderHome'] as const)(g as any)[k]=s[k];if(s.version===2){if(!Array.isArray(s.underground)||s.underground.length!==2||!Array.isArray(s.undergroundRoster)||s.undergroundRoster.length!==2||!Array.isArray(s.supplyShortage)||s.supplyShortage.length!==2||s.supplyShortage.some((a:number)=>!Number.isFinite(a)||a<0)||!Number.isFinite(s.undergroundAiClock))throw Error('Invalid colony save');g.underground=s.underground.map((a:UndergroundSnapshot)=>UndergroundColony.restore(a));g.undergroundRoster=s.undergroundRoster;g.supplyShortage=s.supplyShortage;g.undergroundAiClock=s.undergroundAiClock;
+ for(let t=0;t<2;t++){const ids=g.underground[t].workers.map(w=>w.id).sort((a,b)=>a-b),roster=g.undergroundRoster[t];if(!Array.isArray(roster)||roster.some(w=>w.team!==t||w.kind!=='worker'||g.entities.some(e=>e.id===w.id))||JSON.stringify(ids)!==JSON.stringify(roster.map(w=>w.id).sort((a,b)=>a-b)))throw Error('Invalid underground roster');}
+ }g.explored=Uint8Array.from(s.explored);g.rebuildGrid();g.updateFog();return g;}
 }
 function segmentDistance(p:Point,a:Point,b:Point){const dx=b.x-a.x,dy=b.y-a.y;const t=clamp(((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy||1),0,1);return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy);}
