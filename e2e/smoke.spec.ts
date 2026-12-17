@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 type Hook = {
   session: null | {
@@ -7,6 +7,10 @@ type Hook = {
   };
 };
 
+async function shot(page: Page, name: string) {
+  await page.screenshot({ path: `screenshots/${name}.jpg`, type: 'jpeg', quality: 70 });
+}
+
 test('menu → skirmish → gather and fight', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -14,17 +18,17 @@ test('menu → skirmish → gather and fight', async ({ page }) => {
 
   await page.goto('/');
   await expect(page.locator('[data-a=skirmish]')).toBeVisible();
-  await page.screenshot({ path: 'screenshots/01-main-menu.png' });
+  await shot(page, '01-main-menu');
 
   await page.locator('[data-a=skirmish]').click();
   await expect(page.locator('[data-f]').first()).toBeVisible();
   await page.locator('[data-a=add]').click();
-  await page.screenshot({ path: 'screenshots/02-setup.png' });
+  await shot(page, '02-setup');
   await page.locator('[data-a=start]').click();
 
   await expect(page.locator('[data-test=topbar]')).toBeVisible();
   await page.waitForTimeout(4000);
-  await page.screenshot({ path: 'screenshots/03-game-start.png' });
+  await shot(page, '03-game-start');
 
   // Select the starting soldiers by box-dragging over the base, then check the HUD reacts.
   const box = await page.locator('#view').boundingBox();
@@ -34,7 +38,7 @@ test('menu → skirmish → gather and fight', async ({ page }) => {
   await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.7, { steps: 8 });
   await page.mouse.up();
   await page.waitForTimeout(500);
-  await page.screenshot({ path: 'screenshots/04-selection.png' });
+  await shot(page, '04-selection');
 
   // Build menu ghost.
   await page.keyboard.press('Escape');
@@ -48,11 +52,10 @@ test('menu → skirmish → gather and fight', async ({ page }) => {
   await page.waitForTimeout(300);
   await page.keyboard.press('b');
   await page.waitForTimeout(300);
-  await page.screenshot({ path: 'screenshots/05-build-menu.png' });
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
+  await shot(page, '05-build-menu');
+  await page.keyboard.press('Escape'); // back from the build page; a second Escape would pause
 
-  // Speed up and let the colonies grow.
+  // Let up and let the colonies grow.
   await page.waitForTimeout(15000);
   const state = await page.evaluate(() => {
     const a = (window as unknown as { antEmpire: Hook }).antEmpire;
@@ -61,12 +64,12 @@ test('menu → skirmish → gather and fight', async ({ page }) => {
   });
   expect(state.time).toBeGreaterThan(12);
   expect(state.gathered).toBeGreaterThan(0);
-  await page.screenshot({ path: 'screenshots/06-twenty-seconds.png' });
+  await shot(page, '06-twenty-seconds');
 
   // Pause menu.
   await page.locator('[data-act=menu]').click();
   await page.waitForTimeout(300);
-  await page.screenshot({ path: 'screenshots/07-pause.png' });
+  await shot(page, '07-pause');
 
   expect(errors).toEqual([]);
 });
