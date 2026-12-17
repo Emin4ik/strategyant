@@ -8,3 +8,9 @@
 - tests: deterministic mechanics tests and optional browser integration.
 
 Spatial buckets reduce local combat/collision scans. Grid A* uses orthogonal neighbors; routes recompute when needed. Simulation advances in clamped frame steps, not deterministic lockstep. Wall-clock effects, rendering and AI can be separated for future multiplayer. No server or accounts needed.
+
+## v0.2 underground
+- src/underground.ts is a dependency-free domain module with deterministic seeded terrain, BFS connectivity, worker routes, job IDs, costs, production and supply policy. It is portable to the other engine.
+- src/engine.ts integrates actual worker identity/roster transfer, population, AI and symmetric supply, while the surface keeps running. Saves version 2; version 1 migrates from empty 3×3 tunnel grid.
+- src/underground-ui.ts renders a dedicated view and dispatches commands, never fabricating resources. It is demo-host-specific.
+- docs/UNDERGROUND_PORT.md documents Claude World adapter and prevents double-charging / dual hunger policies.

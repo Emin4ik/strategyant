@@ -11,3 +11,6 @@ Workers, scouts, soldiers, majors, acid spitters; spider predator. Queen's Chamb
 
 ## Art direction
 Macro-scale garden with earthen nest chambers, moss, root barriers, segmented anatomical ants, amber and moss-colored command surfaces. All initial drawings are procedural Canvas source.
+
+## Underground gameplay (v0.2 preview)
+A worker travels to the queen entrance, descends, and digs adjoining soil into the colony network. Bedrock blocks expansion; clay is slower, aquifers make productive cisterns. The player decides how many workers to divert from vulnerable surface foraging. Build four chamber types, recall workers as necessary, and manage food/water upkeep. Queen health is shown while underground because surface combat continues in real time. Both colonies follow the same costs and supply rules; enemy AI develops its own local network. No enemy tunnels are shared yet.

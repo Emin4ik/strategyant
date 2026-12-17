@@ -14,3 +14,10 @@ Repository found empty; initialized main with administrative README, created dev
 - TypeScript 5.9.3 no-emit checking passed. All 13 engine tests repeated successfully (~0.94 s; 200 extra units, 3s simulated in ~107 ms).
 - Corrected smoke assertion: HUD wrapper has fixed-position children and no box; actual topbar visibility checked instead. Visually inspected at 1440×900; tightened title, softened fog and clamped camera so no large off-map blank area initially. Also guarded LocalStorage access.
 - Remote CI/review still pending.
+
+## 2026-12-17 — v0.2 underground expansion
+- Synced GitHub; Claude Code active in feature/mvp-vertical-slice, commit 4bb4f22 observed. Separate TS/Vite World architecture; no edits/merges to his branch. Opened coordination #11. Chose portable pure domain module plus working adapter on verified demo base d0f7d3a.
+- Portable-core checkpoint published; introduced deterministic terrain, connected dig/build, paid queues, worker routes and cancel/recall, four chamber effects, safe inventory/snapshot validation, supply policy. Added host layer transfer and AI; new UI, v1→v2-compatible save migration, standalone build.
+- Tested all earlier 13 mechanics plus 17 underground/supply/transfer/persistence checks: **30/30 passed**. Last unit simulation performance: 200 additional units for 3 simulated seconds in ~98 ms, excludes rendering. TypeScript no-emit passed.
+- Chromium exercised both old surface and new underground browser scenario: menu, training, surface movement/construction, layer switch, real worker transit, connected dig, cistern/fungus/nursery/cache effects, refund/cancel, save/load and recall, no page errors. Inspected screenshots 1440×900 and 1024×768; compact breakpoint adjusted.
+- Pending canonical-engine integration, remote CI and review. Surface worker-specific construction and shared underground combat are not implemented.
