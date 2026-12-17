@@ -1,0 +1,27 @@
+{
+  "name": "ant-empire-colony-wars",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Ant Empire: Colony Wars - a browser real-time strategy game about warring ant colonies.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.66",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "happy-dom": "^21.0.4",
+    "typescript": "5.9",
+    "typescript-eslint": "^8.76.0",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}
