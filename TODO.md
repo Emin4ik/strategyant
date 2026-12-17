@@ -1,0 +1,14 @@
+# Pending work
+- [x] Local browser smoke and screenshot review; fixed title overlap, fog edge and camera framing.
+- [ ] Verify remote CI and review; do not merge before checks and review requirements.
+- [ ] Enable Pages using GitHub Actions, following review and release to main.
+- [x] Add underground/surface worker traversal, connected tunnels, worker-specific underground jobs, four underground chambers, resource upkeep, AI underground expansion and versioned saves.
+- [ ] Add surface builder-specific construction orders and richer surface procedural maps.
+- [ ] Compare the two v0.1 engine branches and integrate portable underground module into the canonical engine; see docs/UNDERGROUND_PORT.md.
+- [ ] Balance underground economy and optional hostile cave raids; no shared underground battlefield yet.
+- [ ] Add exclusive faction units/abilities, more unit types, research timings and deeper prerequisites.
+- [ ] Expand biomes and neutral encounters, weather, seasonal resources and day/night.
+- [ ] Add tactical AI scouting, retreat, defense, expansion and research.
+- [ ] Improve organic terrain artwork, camera movement, accessibility, tutorial missions and audio.
+- [ ] Add campaign, survival and conquest. Multiplayer remains a future architecture task.
+- [ ] Add replays, deterministic RNG state and versioned save migrations.

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#131b14"><title>Ant Empire: Colony Wars</title><link rel="stylesheet" href="styles.css"></head>
+<body>
+<canvas id="battlefield" aria-label="Interactive battlefield"></canvas>
+<div id="vignette"></div>
+<div id="hud" hidden>
+ <header class="topbar"><div class="brand"><span class="crest">◈</span><div><b>ANT EMPIRE</b><small>COLONY WARS</small></div></div><div id="resources"></div><div class="top-right"><button id="layerToggle" aria-pressed="false">Underground [U]</button><span id="clock">00:00</span><button id="pause" aria-label="Pause">Ⅱ</button><button id="save" aria-label="Save game">Save</button></div></header>
+ <aside class="objectives"><div class="eyebrow">SKIRMISH · <span id="biomeName"></span></div><h2>Colony supremacy</h2><p>Protect your queen. Destroy the rival chamber.</p><div id="objectiveStatus"></div><div class="divider"></div><div class="eyebrow">FIELD REPORT</div><div id="log" aria-live="polite"></div></aside>
+ <div id="modeHint" hidden></div>
+ <footer class="command-deck">
+  <section class="selection-panel"><div class="eyebrow">SELECTION</div><div id="selection"></div><div id="queue"></div></section>
+  <section class="orders-panel"><div class="panel-head"><div class="eyebrow" id="commandTitle">COLONY COMMANDS</div><div class="tabs"><button data-tab="orders" class="active">Orders</button><button data-tab="build">Build</button><button data-tab="evolution">Evolve</button></div></div><div id="commands"></div><div id="context" class="context"></div></section>
+  <section class="map-panel"><div class="map-head"><div class="eyebrow">STRATEGIC MAP</div><span id="factionLabel"></span></div><canvas id="minimap" width="254" height="150" aria-label="Minimap"></canvas><div class="map-footer"><span>◉ Your colony</span><span>◆ Hostile</span><span>Scroll to zoom</span></div></section>
+ </footer>
+</div>
+<section id="undergroundPanel" hidden aria-label="Underground colony">
+ <aside class="under-side"><div class="eyebrow gold">UNDERGROUND</div><h2>Colony network</h2><p class="under-muted">The surface battle continues while you excavate.</p>
+ <div class="under-metrics"><div><b id="underWorkers">0</b><span>Below ground</span></div><div><b id="underInbound">0</b><span>En route</span></div><div><b id="underArea">9</b><span>Open tiles</span></div><div><b id="underJobs">0</b><span>Jobs queued</span></div></div>
+ <button id="sendDigger" class="primary">Send worker below ↓</button><button id="recallDigger">Recall worker ↑</button>
+ <div class="divider"></div><div class="eyebrow">CHAMBER PRODUCTION</div><div class="under-rate"><span>Food</span><b id="underFood">+0 /s</b></div><div class="under-rate"><span>Water</span><b id="underWater">+0 /s</b></div><div class="under-rate"><span>Capacity</span><b id="underCapacity">+0</b></div>
+ <div class="divider"></div><div class="eyebrow">COLONY UPKEEP</div><p id="underSupply" class="under-muted"></p><div class="under-rate"><span>Surface queen</span><b id="underQueen">100%</b></div></aside>
+ <main class="under-center"><div class="under-map-head"><div><div class="eyebrow">EXCAVATION MAP</div><h2>Beneath the roots</h2></div><button id="exitUnder">Back to surface ↑</button></div><canvas id="undergroundMap" aria-label="Underground excavation grid"></canvas><div class="under-legend"><span><i class="soil"></i> Soil / clay</span><span><i class="rock"></i> Bedrock</span><span><i class="water"></i> Aquifer</span><span><i class="open"></i> Connected tunnel</span></div><div id="underNotice" role="status"></div></main>
+ <aside class="under-side under-detail"><div class="eyebrow gold">SELECTED TILE</div><h2 id="underTileTitle">Select a tile</h2><p id="underTileDetail" class="under-muted"></p><div id="underActions"></div><div class="divider"></div><div class="eyebrow">WORK QUEUE</div><div id="underQueue"></div></aside>
+</section>
+<div id="menu" class="overlay">
+ <main class="menu-shell"><div class="menu-left"><div class="eyebrow gold">THE MICROSCOPIC FRONTIER</div><div class="menu-crest">⌗</div><h1>ANT<br>EMPIRE<span>.</span></h1><div class="subtitle">COLONY WARS</div><p>Build. Evolve. Survive. Conquer.</p><div class="menu-actions"><button id="newGame" class="primary">New skirmish <span>→</span></button><button id="continueGame">Continue saved game <span>↗</span></button><button id="tutorial">Field manual <span>?</span></button><button id="menuSettings">Settings <span>⚙</span></button></div><div class="version">EARLY ACCESS · v0.2.0</div></div>
+ <div class="menu-art"><div class="art-label"><span class="status-dot"></span> FERNWOOD · COLONY TERRITORY</div><div class="art-caption"><h2>Small world.<br>Endless war.</h2><p>Six colonies. One sovereign queen.</p></div></div></main>
+</div>
+<div id="setup" class="overlay" hidden><section class="dialog setup-dialog"><div class="eyebrow gold">BATTLE CONFIGURATION</div><h2>Choose your colony</h2><div id="factions" class="factions"></div><div class="config-grid"><label>Rival colony<select id="enemy"></select></label><label>Biome<select id="biome"></select></label><label>Difficulty<select id="difficulty"></select></label><label>Mode<select id="gameMode"><option value="skirmish">Skirmish</option><option value="sandbox">Sandbox</option></select></label></div><div class="dialog-actions"><button id="backSetup">Back</button><button id="start" class="primary">Begin colony war →</button></div></section></div>
+<div id="modal" class="overlay" hidden><section class="dialog compact"><div class="eyebrow gold" id="modalEyebrow"></div><h2 id="modalTitle"></h2><div id="modalBody"></div><div id="modalActions" class="dialog-actions"></div></section></div>
+<script type="module" src="main.js"></script></body></html>

@@ -1,0 +1,2 @@
+# Contributing
+Synchronize branches, inspect existing issues and PRs, open or update issue, branch from develop or explicitly dependent feature, implement, test, document and push conventional commits. PR target develop. Do not force-push, remove existing work or develop on main. Review and pass required checks before merge; release to main only after stable validation. Use semantic versioning and record all known gaps. No credentials, caches, dependencies or generated build outputs in source control.
