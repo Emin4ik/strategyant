@@ -1,0 +1,44 @@
+name: RTS validation
+on:
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: TypeScript validation
+        run: npm exec --yes --package typescript@5.9.3 -- tsc --noEmit
+      - name: Build and check syntax
+        run: |
+          npm run build
+          for file in dist/*.js; do node --check "$file"; done
+      - name: Simulation tests and performance regression
+        run: npm test
+      - name: Dependency audit
+        run: |
+          npm install --package-lock-only --ignore-scripts
+          npm audit --omit=dev
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Browser smoke
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+          npm run dev > /tmp/ant-server.log 2>&1 &
+          for i in {1..20}; do curl -fsS http://127.0.0.1:4173 >/dev/null && break; sleep 1; done
+          python tests/browser_smoke.py
+      - name: Offline preview
+        run: node scripts/standalone.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ant-empire-preview
+          path: dist/
