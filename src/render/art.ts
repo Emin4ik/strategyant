@@ -24,6 +24,27 @@ function ell(ctx: Ctx, x: number, y: number, rx: number, ry: number, fill: strin
   }
 }
 
+/** A glossy body segment: radial gradient, dark outline, specular glint. */
+function seg(ctx: Ctx, x: number, y: number, rx: number, ry: number, body: string, shade: string, lw: number) {
+  rx = Math.max(0.1, rx);
+  ry = Math.max(0.1, ry);
+  const g = ctx.createRadialGradient(x - rx * 0.35, y - ry * 0.45, Math.min(rx, ry) * 0.1, x, y, Math.max(rx, ry) * 1.05);
+  g.addColorStop(0, lighten(body, 70));
+  g.addColorStop(0.45, body);
+  g.addColorStop(1, shade);
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, TAU);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.lineWidth = lw;
+  ctx.strokeStyle = 'rgba(8,5,3,0.85)';
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(x - rx * 0.2, y - ry * 0.42, rx * 0.38, ry * 0.16, -0.2, 0, TAU);
+  ctx.fillStyle = 'rgba(255,255,255,0.28)';
+  ctx.fill();
+}
+
 function line(ctx: Ctx, pts: number[], color: string, w: number) {
   ctx.beginPath();
   ctx.moveTo(pts[0], pts[1]);
@@ -52,10 +73,17 @@ function legs(ctx: Ctx, s: number, phase: number, color: string, w: number, reac
   }
 }
 
-function antennae(ctx: Ctx, hx: number, s: number, phase: number, color: string, w: number) {
+function antennae(ctx: Ctx, hx: number, s: number, phase: number, color: string, w: number, twitch = 0) {
   const wob = Math.sin(phase * 0.7) * 0.08 * s;
-  line(ctx, [hx + 0.12 * s, -0.08 * s, hx + 0.38 * s, -0.22 * s + wob, hx + 0.62 * s, -0.16 * s], color, w);
-  line(ctx, [hx + 0.12 * s, 0.08 * s, hx + 0.38 * s, 0.22 * s - wob, hx + 0.62 * s, 0.16 * s], color, w);
+  const a = Math.sin(twitch) * 0.07 * s;
+  const b = Math.sin(twitch * 1.37 + 1.1) * 0.07 * s;
+  line(ctx, [hx + 0.12 * s, -0.08 * s, hx + 0.38 * s, -0.24 * s + wob + a, hx + 0.66 * s, -0.17 * s + a * 1.6], color, w);
+  line(ctx, [hx + 0.12 * s, 0.08 * s, hx + 0.38 * s, 0.24 * s - wob + b, hx + 0.66 * s, 0.17 * s + b * 1.6], color, w);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(hx + 0.66 * s, -0.17 * s + a * 1.6, w * 0.9, 0, TAU);
+  ctx.arc(hx + 0.66 * s, 0.17 * s + b * 1.6, w * 0.9, 0, TAU);
+  ctx.fill();
 }
 
 function mandibles(ctx: Ctx, hx: number, hr: number, open: number, color: string, w: number, len = 1) {
@@ -71,6 +99,8 @@ export interface AntOpts {
   attack: number; // 0..1 attack animation
   pal: Palette;
   cargo?: string | null;
+  /** Free-running clock for idle antenna twitching. */
+  twitch?: number;
 }
 
 const CARGO_COLORS: Record<string, string> = {
@@ -102,18 +132,27 @@ export function drawAnt(ctx: Ctx, o: AntOpts) {
     case 'gardener': head = 0.19; break;
     case 'archer': abd = 0.3; head = 0.15; break;
   }
-  legs(ctx, s, o.phase, shade, lw * 1.1, legReach);
+  const outline = 'rgba(8,5,3,0.85)';
+  legs(ctx, s, o.phase, outline, lw * 1.9, legReach);
+  legs(ctx, s, o.phase, lighten(shade, 25), lw * 1.05, legReach);
   // Abdomen
   const ax = -0.3 * s;
-  ell(ctx, ax, 0, abd * s, abd * 0.78 * s, body, shade, lw);
-  // Abdomen stripes / markings
-  ctx.globalAlpha = 0.5;
-  for (let i = 1; i <= 2; i++) {
+  seg(ctx, ax, 0, abd * s, abd * 0.78 * s, body, shade, lw);
+  // Segment lines and a team-colour band
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+  ctx.lineWidth = lw * 0.8;
+  for (let i = 0; i < 2; i++) {
+    const bx = ax - abd * s * (0.15 + i * 0.32);
     ctx.beginPath();
-    ctx.ellipse(ax + (i - 1.5) * abd * 0.5 * s, 0, abd * 0.12 * s, abd * 0.7 * s, 0, 0, TAU);
-    ctx.fillStyle = shade;
-    ctx.fill();
+    ctx.ellipse(bx, 0, abd * 0.12 * s, abd * 0.72 * s, 0, -1.25, 1.25);
+    ctx.stroke();
   }
+  ctx.strokeStyle = o.pal.team;
+  ctx.globalAlpha = 0.85;
+  ctx.lineWidth = Math.max(1.2, abd * s * 0.22);
+  ctx.beginPath();
+  ctx.ellipse(ax + abd * 0.25 * s, 0, abd * 0.1 * s, abd * 0.74 * s, 0, -1.3, 1.3);
+  ctx.stroke();
   ctx.globalAlpha = 1;
   if (o.art === 'spitter' || o.art === 'archer') ell(ctx, ax - abd * 0.85 * s, 0, 0.06 * s, 0.05 * s, o.art === 'spitter' ? '#b6e04a' : '#f4f1e6');
   if (o.art === 'medic') {
@@ -121,11 +160,9 @@ export function drawAnt(ctx: Ctx, o: AntOpts) {
     ctx.fillRect(ax - 0.04 * s, -0.12 * s, 0.08 * s, 0.24 * s);
     ctx.fillRect(ax - 0.12 * s, -0.04 * s, 0.24 * s, 0.08 * s);
   }
-  // Highlight
-  ell(ctx, ax + abd * 0.25 * s, -abd * 0.3 * s, abd * 0.35 * s, abd * 0.18 * s, 'rgba(255,255,255,0.18)');
   // Thorax + petiole
-  ell(ctx, -0.04 * s, 0, 0.06 * s, 0.05 * s, shade);
-  ell(ctx, 0.08 * s, 0, thx * s, thx * 0.62 * s, body, shade, lw);
+  seg(ctx, -0.04 * s, 0, 0.065 * s, 0.055 * s, body, shade, lw * 0.8);
+  seg(ctx, 0.08 * s, 0, thx * s, thx * 0.62 * s, body, shade, lw);
   if (o.art === 'guard' || o.art === 'siege' || o.art === 'sentinel') {
     ell(ctx, 0.08 * s, 0, thx * 0.7 * s, thx * 0.42 * s, accent);
   }
@@ -138,11 +175,13 @@ export function drawAnt(ctx: Ctx, o: AntOpts) {
   }
   // Head
   const hx = (0.08 + thx + head * 0.8) * s;
-  antennae(ctx, hx, s, o.phase, shade, lw * 0.8);
-  mandibles(ctx, hx, head * s, o.attack, shade, lw * 1.2, mlen);
-  ell(ctx, hx, 0, head * s, head * 0.9 * s, body, shade, lw);
+  antennae(ctx, hx, s, o.phase, outline, lw * 0.9, o.twitch ?? 0);
+  mandibles(ctx, hx, head * s, o.attack, outline, lw * 1.4, mlen);
+  seg(ctx, hx, 0, head * s, head * 0.9 * s, body, shade, lw);
   ell(ctx, hx + head * 0.35 * s, -head * 0.45 * s, head * 0.2 * s, head * 0.14 * s, '#0b0807');
   ell(ctx, hx + head * 0.35 * s, head * 0.45 * s, head * 0.2 * s, head * 0.14 * s, '#0b0807');
+  ell(ctx, hx + head * 0.4 * s, -head * 0.5 * s, head * 0.06 * s, head * 0.05 * s, 'rgba(255,255,255,0.7)');
+  ell(ctx, hx + head * 0.4 * s, head * 0.4 * s, head * 0.06 * s, head * 0.05 * s, 'rgba(255,255,255,0.7)');
   if (o.art === 'queen') {
     // Crown
     ctx.fillStyle = accent;
@@ -358,28 +397,45 @@ export function drawBuilding(ctx: Ctx, type: string, h: number, team: string, bu
   const st = BUILDING_STYLE[type] ?? BUILDING_STYLE.storage;
   ctx.save();
   if (!built) ctx.globalAlpha = 0.55 + 0.35 * progress;
-  // Shadow + mound
-  ell(ctx, h * 0.08, h * 0.12, h * 0.98, h * 0.9, 'rgba(0,0,0,0.3)');
-  const g = ctx.createRadialGradient(-h * 0.3, -h * 0.35, h * 0.1, 0, 0, h);
-  g.addColorStop(0, lighten(st.mound, 30));
-  g.addColorStop(1, st.mound);
+  // Soft shadow and a ring of dug-out soil crumbs around the mound
+  ell(ctx, h * 0.12, h * 0.18, h * 1.08, h * 0.98, 'rgba(10,6,2,0.32)');
+  for (let i = 0; i < 22; i++) {
+    const a = i * 2.39996 + h;
+    const rr = h * (0.92 + ((i * 53) % 23) / 100);
+    const cr = h * (0.05 + ((i * 31) % 7) / 100);
+    ell(ctx, Math.cos(a) * rr, Math.sin(a) * rr, cr, cr * 0.8, lighten(st.mound, 10 + ((i * 17) % 30)), 'rgba(30,20,10,0.4)', 0.8);
+  }
+  const g = ctx.createRadialGradient(-h * 0.35, -h * 0.4, h * 0.08, 0, 0, h * 1.05);
+  g.addColorStop(0, lighten(st.mound, 55));
+  g.addColorStop(0.5, lighten(st.mound, 12));
+  g.addColorStop(1, lighten(st.mound, -28));
   ctx.beginPath();
-  for (let i = 0; i <= 16; i++) {
-    const a = (i / 16) * TAU;
-    const rr = h * (0.9 + 0.06 * Math.sin(a * 5 + h));
+  for (let i = 0; i <= 24; i++) {
+    const a = (i / 24) * TAU;
+    const rr = h * (0.88 + 0.05 * Math.sin(a * 5 + h) + 0.03 * Math.sin(a * 11 + h * 0.3));
     ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
   }
   ctx.closePath();
   ctx.fillStyle = g;
   ctx.fill();
-  ctx.strokeStyle = 'rgba(30,20,10,0.7)';
+  ctx.strokeStyle = 'rgba(30,20,10,0.75)';
   ctx.lineWidth = 2;
   ctx.stroke();
+  // Radial grooves where workers pack the soil
+  ctx.strokeStyle = 'rgba(40,26,14,0.3)';
+  ctx.lineWidth = 1.2;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * TAU + 0.2;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * h * 0.35, Math.sin(a) * h * 0.35);
+    ctx.quadraticCurveTo(Math.cos(a + 0.15) * h * 0.6, Math.sin(a + 0.15) * h * 0.6, Math.cos(a + 0.05) * h * 0.82, Math.sin(a + 0.05) * h * 0.82);
+    ctx.stroke();
+  }
   // Soil grains
-  ctx.fillStyle = 'rgba(40,28,16,0.35)';
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 18; i++) {
     const a = i * 2.39;
-    const rr = h * (0.25 + ((i * 37) % 60) / 100);
+    const rr = h * (0.2 + ((i * 37) % 62) / 100);
+    ctx.fillStyle = i % 3 ? 'rgba(40,28,16,0.35)' : 'rgba(255,230,180,0.22)';
     ctx.fillRect(Math.cos(a) * rr, Math.sin(a) * rr, 2, 2);
   }
   // Team band
@@ -390,8 +446,10 @@ export function drawBuilding(ctx: Ctx, type: string, h: number, team: string, bu
   ctx.lineWidth = 3;
   ctx.stroke();
   ctx.globalAlpha = built ? 1 : 0.55 + 0.35 * progress;
-  // Entrance
+  // Entrance with a warm glow from inside
+  ell(ctx, h * 0.15, h * 0.12, h * 0.26, h * 0.19, 'rgba(30,18,8,0.6)');
   ell(ctx, h * 0.15, h * 0.1, h * 0.22, h * 0.16, '#160e08');
+  if (built) ell(ctx, h * 0.15, h * 0.13, h * 0.12, h * 0.06, 'rgba(242,170,70,' + (0.22 + 0.08 * Math.sin(t * 1.3 + h)).toFixed(3) + ')');
   // Type detail
   const d = st.detail;
   switch (type) {

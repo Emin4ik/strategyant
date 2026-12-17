@@ -4,6 +4,7 @@ import type { Building, GameEvent, ResourceNode, Unit } from '../sim/types';
 import { NATURE } from '../sim/types';
 import type { World } from '../sim/world';
 import { drawAnt, drawBuilding, drawCreature, drawNode, type Palette } from './art';
+import { paintTerrainChunk } from './terrain';
 
 export interface Camera {
   x: number; // world px at screen centre
@@ -34,11 +35,6 @@ interface Particle {
 
 const CHUNK = 16; // tiles per terrain chunk
 
-function hash(x: number, y: number, s: number) {
-  let h = (x * 374761393 + y * 668265295 + s * 2147483647) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
 
 function makeCanvas(w: number, h: number): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
@@ -54,6 +50,11 @@ export class Renderer {
   private fogImg: ImageData | null = null;
   private particles: Particle[] = [];
   private prev = new Map<number, { x: number; y: number }>();
+  /** Fading footprints left by moving ants. */
+  private trail: { x: number; y: number; t: number; c: string }[] = [];
+  private trailClock = 0;
+  /** Pollen by day, fireflies by night; positions are fractions of the view. */
+  private motes: { fx: number; fy: number; vx: number; vy: number; ph: number }[] = [];
   time = 0;
 
   constructor(public world: World, public viewer: number) {}
@@ -65,6 +66,7 @@ export class Renderer {
     this.fogImg = null;
     this.prev.clear();
     this.particles.length = 0;
+    this.trail.length = 0;
   }
 
   /** Call before each simulation step so frames can interpolate. */
@@ -123,87 +125,7 @@ export class Renderer {
   }
 
   private paintChunk(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
-    const m = this.world.map;
-    const seed = m.seed;
-    for (let ty = cy * CHUNK; ty < Math.min(m.h, (cy + 1) * CHUNK); ty++) {
-      for (let tx = cx * CHUNK; tx < Math.min(m.w, (cx + 1) * CHUNK); tx++) {
-        const t = m.tiles[ty * m.w + tx];
-        const px = (tx - cx * CHUNK) * TILE;
-        const py = (ty - cy * CHUNK) * TILE;
-        const r = hash(tx, ty, seed);
-        const base = t === T_GRASS ? [72, 86, 44] : [92, 70, 48];
-        const v = (r - 0.5) * 14;
-        ctx.fillStyle = `rgb(${base[0] + v | 0},${base[1] + v | 0},${base[2] + v | 0})`;
-        ctx.fillRect(px, py, TILE, TILE);
-        // Soil speckles
-        for (let i = 0; i < 5; i++) {
-          const q = hash(tx * 7 + i, ty * 13 - i, seed + 3);
-          ctx.fillStyle = q > 0.5 ? 'rgba(255,240,200,0.07)' : 'rgba(20,12,4,0.12)';
-          ctx.fillRect(px + hash(tx, ty * 3 + i, seed) * TILE, py + q * TILE, 2, 2);
-        }
-        if (t === T_GRASS) {
-          ctx.strokeStyle = 'rgba(140,170,70,0.55)';
-          ctx.lineWidth = 1.2;
-          for (let i = 0; i < 4; i++) {
-            const gx = px + hash(tx + i, ty, seed + 9) * TILE;
-            const gy = py + hash(tx, ty + i, seed + 11) * TILE;
-            ctx.beginPath();
-            ctx.moveTo(gx, gy + 6);
-            ctx.quadraticCurveTo(gx + 2, gy + 2, gx + 4 * (hash(i, tx, ty) - 0.5), gy - 5);
-            ctx.stroke();
-          }
-        }
-      }
-    }
-    // Obstacles drawn after ground so they can overlap tile borders.
-    for (let ty = cy * CHUNK; ty < Math.min(m.h, (cy + 1) * CHUNK); ty++) {
-      for (let tx = cx * CHUNK; tx < Math.min(m.w, (cx + 1) * CHUNK); tx++) {
-        const t = m.tiles[ty * m.w + tx];
-        const px = (tx - cx * CHUNK) * TILE + TILE / 2;
-        const py = (ty - cy * CHUNK) * TILE + TILE / 2;
-        const r = hash(tx, ty, seed + 5);
-        if (t === T_PEBBLE) {
-          ctx.fillStyle = 'rgba(0,0,0,0.3)';
-          ctx.beginPath();
-          ctx.ellipse(px + 3, py + 4, TILE * 0.55, TILE * 0.45, 0, 0, Math.PI * 2);
-          ctx.fill();
-          const g = ctx.createRadialGradient(px - 6, py - 7, 2, px, py, TILE * 0.6);
-          const shade = 120 + r * 40;
-          g.addColorStop(0, `rgb(${shade + 50},${shade + 45},${shade + 38})`);
-          g.addColorStop(1, `rgb(${shade - 40},${shade - 42},${shade - 45})`);
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.ellipse(px, py, TILE * (0.5 + r * 0.1), TILE * (0.42 + r * 0.08), r * 3, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (t === T_WATER) {
-          const g = ctx.createRadialGradient(px - 4, py - 4, 2, px, py, TILE * 0.75);
-          g.addColorStop(0, 'rgba(170,215,240,0.95)');
-          g.addColorStop(1, 'rgba(60,110,150,0.95)');
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.ellipse(px, py, TILE * 0.62, TILE * 0.6, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = 'rgba(255,255,255,0.35)';
-          ctx.beginPath();
-          ctx.ellipse(px - 6, py - 6, 5, 3, -0.6, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (t === T_ROOT) {
-          ctx.strokeStyle = '#4a2f1a';
-          ctx.lineWidth = TILE * 0.55;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(px - TILE * 0.6, py + (r - 0.5) * 10);
-          ctx.lineTo(px + TILE * 0.6, py - (r - 0.5) * 10);
-          ctx.stroke();
-          ctx.strokeStyle = 'rgba(160,110,70,0.5)';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.moveTo(px - TILE * 0.5, py - 4);
-          ctx.lineTo(px + TILE * 0.5, py - 6);
-          ctx.stroke();
-        }
-      }
-    }
+    paintTerrainChunk(ctx, this.world.map, cx, cy, CHUNK);
   }
 
   // ------------------------------------------------------------ fog
@@ -319,6 +241,7 @@ export class Renderer {
       drawList.push(u);
     }
     drawList.sort((a, b) => Number(a.flying) - Number(b.flying) || a.y - b.y);
+    this.drawTrails(ctx, drawList, dt);
     for (const u of drawList) this.drawUnit(ctx, u, alpha, ov, cam);
 
     // Waypoint lines for selected own units
@@ -422,15 +345,46 @@ export class Renderer {
       ctx.stroke();
       ctx.setLineDash([]);
     }
-    // Command pings
+    // Command pings: a ring that shrinks onto the spot, four arrows closing
+    // in, and a cross for attack orders.
     for (const p of ov.pings) {
-      const k = 1 - p.t / 0.6;
+      const k = Math.min(1, p.t / 0.6);
+      const fade = Math.max(0, 1 - k);
+      const lw = 2.2 / cam.zoom;
       ctx.strokeStyle = p.color;
-      ctx.globalAlpha = Math.max(0, 1 - k);
-      ctx.lineWidth = 2 / cam.zoom;
+      ctx.fillStyle = p.color;
+      ctx.lineWidth = lw;
+      ctx.globalAlpha = fade;
+      const r = (22 - k * 12) / Math.max(0.7, cam.zoom);
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 6 + k * 14, 0, Math.PI * 2);
+      ctx.ellipse(p.x, p.y, r, r * 0.7, 0, 0, Math.PI * 2);
       ctx.stroke();
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2 + Math.PI / 4;
+        const cx = Math.cos(a), cy = Math.sin(a);
+        const tipX = p.x + cx * (r + 2 / cam.zoom);
+        const tipY = p.y + cy * (r + 2 / cam.zoom) * 0.7;
+        const len = 8 / cam.zoom, half = 4 / cam.zoom;
+        ctx.beginPath();
+        ctx.moveTo(tipX, tipY);
+        ctx.lineTo(tipX + cx * len - cy * half, tipY + (cy * len + cx * half) * 0.7);
+        ctx.lineTo(tipX + cx * len + cy * half, tipY + (cy * len - cx * half) * 0.7);
+        ctx.closePath();
+        ctx.fill();
+      }
+      if (p.color === '#e0473a') {
+        const c = 6 / cam.zoom;
+        ctx.beginPath();
+        ctx.moveTo(p.x - c, p.y - c);
+        ctx.lineTo(p.x + c, p.y + c);
+        ctx.moveTo(p.x + c, p.y - c);
+        ctx.lineTo(p.x - c, p.y + c);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 2.5 / cam.zoom, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.globalAlpha = 1;
     }
 
@@ -445,13 +399,14 @@ export class Renderer {
     // Day/night tint (screen space)
     const night = w.nightFactor();
     if (night > 0.01) {
-      ctx.fillStyle = `rgba(14,22,58,${0.38 * night})`;
+      ctx.fillStyle = `rgba(18,28,70,${0.24 * night})`;
       ctx.fillRect(0, 0, vw, vh);
     }
+    this.drawMotes(ctx, vw, vh, dt, night);
     // Vignette
     const g = ctx.createRadialGradient(vw / 2, vh / 2, Math.min(vw, vh) * 0.35, vw / 2, vh / 2, Math.max(vw, vh) * 0.75);
     g.addColorStop(0, 'rgba(0,0,0,0)');
-    g.addColorStop(1, 'rgba(0,0,0,0.45)');
+    g.addColorStop(1, 'rgba(0,0,0,0.32)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, vw, vh);
 
@@ -463,6 +418,70 @@ export class Renderer {
       ctx.fillStyle = 'rgba(247,224,138,0.1)';
       ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
       ctx.strokeRect(Math.min(x0, x1) + 0.5, Math.min(y0, y1) + 0.5, Math.abs(x1 - x0), Math.abs(y1 - y0));
+    }
+  }
+
+  private drawTrails(ctx: CanvasRenderingContext2D, units: Unit[], dt: number) {
+    this.trailClock += dt;
+    if (this.trailClock > 0.22) {
+      this.trailClock = 0;
+      for (const u of units) {
+        if (u.flying || u.owner === NATURE) continue;
+        const pv = this.prev.get(u.id);
+        if (!pv || Math.abs(pv.x - u.x) + Math.abs(pv.y - u.y) < 0.2) continue;
+        const c = u.cargo > 0 ? '220,200,120' : '40,26,14';
+        this.trail.push({ x: u.x - Math.cos(u.angle) * u.radius, y: u.y - Math.sin(u.angle) * u.radius, t: 0, c });
+        if (Math.random() < 0.18) this.spawn(u.x, u.y + 3, 'rgba(190,160,110,0.5)', 0.6, 2, 14);
+      }
+      if (this.trail.length > 1400) this.trail.splice(0, this.trail.length - 1400);
+    }
+    let dead = 0;
+    for (const p of this.trail) {
+      p.t += dt;
+      if (p.t > 6) {
+        dead++;
+        continue;
+      }
+      const a = (1 - p.t / 6) * (p.c === '40,26,14' ? 0.28 : 0.45);
+      ctx.fillStyle = `rgba(${p.c},${a.toFixed(3)})`;
+      ctx.fillRect(p.x - 1.2, p.y - 1.2, 2.4, 2.4);
+    }
+    if (dead) this.trail = this.trail.filter((p) => p.t <= 6);
+  }
+
+  private drawMotes(ctx: CanvasRenderingContext2D, vw: number, vh: number, dt: number, night: number) {
+    if (!this.motes.length) {
+      for (let i = 0; i < 46; i++) {
+        this.motes.push({ fx: Math.random(), fy: Math.random(), vx: (Math.random() - 0.5) * 0.012, vy: (Math.random() - 0.5) * 0.01, ph: Math.random() * 10 });
+      }
+    }
+    for (const m of this.motes) {
+      m.ph += dt;
+      m.fx += (m.vx + Math.sin(m.ph * 0.7) * 0.004) * dt;
+      m.fy += (m.vy + Math.cos(m.ph * 0.5) * 0.004) * dt;
+      if (m.fx < -0.02) m.fx += 1.04;
+      if (m.fx > 1.02) m.fx -= 1.04;
+      if (m.fy < -0.02) m.fy += 1.04;
+      if (m.fy > 1.02) m.fy -= 1.04;
+      const x = m.fx * vw;
+      const y = m.fy * vh;
+      if (night > 0.3) {
+        // Fireflies blink in and out.
+        const b = Math.max(0, Math.sin(m.ph * 1.9)) * night;
+        if (b < 0.05) continue;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, 12);
+        g.addColorStop(0, `rgba(230,255,140,${(0.55 * b).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(230,255,140,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x - 12, y - 12, 24, 24);
+        ctx.fillStyle = `rgba(250,255,200,${b.toFixed(3)})`;
+        ctx.fillRect(x - 1, y - 1, 2, 2);
+      } else {
+        ctx.fillStyle = `rgba(255,250,225,${(0.22 + 0.15 * Math.sin(m.ph * 2)).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(x, y, 1.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 
@@ -489,19 +508,25 @@ export class Renderer {
     const x = pv ? pv.x + (u.x - pv.x) * alpha : u.x;
     const y = pv ? pv.y + (u.y - pv.y) * alpha : u.y;
     const def = unitDef(u.type);
-    const s = u.radius * 2.4 * (def.size > 1.6 ? 1.05 : 1.15);
+    const s = u.radius * 2.4 * (def.size > 1.6 ? 1.12 : 1.35);
     const sel = ov.selected.has(u.id);
     const creature = u.owner === NATURE || isCreature(u.type);
-    // Shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    // Soft drop shadow
+    ctx.fillStyle = 'rgba(10,6,2,0.28)';
     ctx.beginPath();
-    ctx.ellipse(x + 2, y + (u.flying ? 14 : 3), u.radius * 0.9, u.radius * 0.6, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + 2.5, y + (u.flying ? 14 : 4), s * 0.5, s * 0.3, u.angle, 0, Math.PI * 2);
     ctx.fill();
     // Team ring
     const color = creature ? '#b9b2a0' : this.world.players[u.owner]?.color ?? '#999';
+    if (sel) {
+      ctx.fillStyle = 'rgba(247,224,138,0.16)';
+      ctx.beginPath();
+      ctx.ellipse(x, y + 2, u.radius + 5, (u.radius + 5) * 0.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     if (sel || !creature) {
       ctx.strokeStyle = sel ? '#f7e08a' : color;
-      ctx.globalAlpha = sel ? 1 : 0.5;
+      ctx.globalAlpha = sel ? 1 : 0.4;
       ctx.lineWidth = (sel ? 2 : 1.4) / Math.max(0.6, cam.zoom);
       ctx.beginPath();
       ctx.ellipse(x, y + 2, u.radius + 2, (u.radius + 2) * 0.8, 0, 0, Math.PI * 2);
@@ -519,7 +544,12 @@ export class Renderer {
     }
     if (this.time - u.lastHitT < 0.12 && u.lastHitT > 0) ctx.globalAlpha = 0.65;
     if (creature) drawCreature(ctx, def.art, s, u.anim, u.attackAnim);
-    else drawAnt(ctx, { art: def.art, size: s, phase: u.anim, attack: u.attackAnim, pal: this.palette(u.owner), cargo: u.cargo > 0 ? u.cargoType : null });
+    else {
+      // Idle ants shuffle their legs and twitch their antennae.
+      const idle = u.order.type === 'idle' || u.order.type === 'hold';
+      const phase = u.anim + (idle ? Math.sin(this.time * 2.2 + u.id * 1.7) * 0.35 : 0);
+      drawAnt(ctx, { art: def.art, size: s, phase, attack: u.attackAnim, pal: this.palette(u.owner), cargo: u.cargo > 0 ? u.cargoType : null, twitch: this.time * (idle ? 5 : 2.5) + u.id * 2.3 });
+    }
     ctx.restore();
     if (u.vet > 0 && !creature) {
       ctx.fillStyle = '#f2b437';

@@ -58,6 +58,18 @@ describe('app shell', () => {
     s.step(0.1);
     expect(document.querySelectorAll('.cmdcard button').length).toBeGreaterThan(3);
 
+    // The build bar picks a worker by itself and places a Nursery.
+    s.select([]);
+    const before = s.world.buildings.filter((b) => b.owner === 0).length;
+    (document.querySelector('.bbtn[data-b=nursery]') as HTMLElement).click();
+    expect(s.ownSelectedUnits().length).toBe(1);
+    const p0 = s.world.players[0];
+    for (const [dx, dy] of [[160, 0], [-160, 0], [0, 160], [0, -160], [200, 200], [-200, -200]]) {
+      s.commandAt(p0.startX + dx, p0.startY + dy, -1, false);
+      if (s.world.buildings.filter((b) => b.owner === 0).length > before) break;
+    }
+    expect(s.world.buildings.filter((b) => b.owner === 0).length).toBeGreaterThan(before);
+
     // Pause menu opens and closes.
     s.openPause();
     expect(document.body.textContent).toMatch(/Resume/i);
