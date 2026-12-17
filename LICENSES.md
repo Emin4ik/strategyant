@@ -1,0 +1,2 @@
+# Dependency and asset provenance
+Initial source and procedural Canvas graphics were created for Ant Empire: Colony Wars. No external sprites, sound recordings, commercial game assets or fonts are bundled. System fonts only. Runtime uses browser-native APIs and Node.js solely for build/test. GitHub Actions and optional TypeScript/Playwright are development tools under their respective licenses; consult upstream licenses. Repository-wide distribution license is not yet selected by the owner.
