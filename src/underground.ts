@@ -6,7 +6,7 @@
 export type Soil='soil'|'clay'|'rock'|'aquifer';
 export type Room='entrance'|'tunnel'|'fungus'|'cistern'|'nursery'|'cache';
 export type Chamber=Exclude<Room,'entrance'|'tunnel'>;
-export type UndergroundWallet={food:number;plant:number;water:number;protein:number;pheromone:number};
+export type UndergroundWallet={food:number;plant:number;water:number;protein:number};
 type Cost=Partial<UndergroundWallet>;
 export type UndergroundCell={terrain:Soil;room:Room|null};
 export type UndergroundJob={id:number;cell:number;kind:'dig'|Chamber;total:number;left:number;cost:Cost;worker:number|null};
@@ -99,12 +99,15 @@ export class UndergroundColony{
  static restore(s:UndergroundSnapshot){
   if(!s||s.version!==1||!Number.isSafeInteger(s.seed)||!Array.isArray(s.cells)||s.cells.length!==size||!Array.isArray(s.jobs)||!Array.isArray(s.workers)||!Number.isSafeInteger(s.nextJob))throw Error('Invalid underground save.');
   const u=new UndergroundColony(s.seed,s.biome);u.cells=copy(s.cells);u.jobs=copy(s.jobs);u.workers=copy(s.workers);u.nextJob=s.nextJob;
-  if(u.cells[u.entrance]?.room!=='entrance'||u.cells.some((c,i)=>!['soil','clay','rock','aquifer'].includes(c.terrain)||!(c.room===null||['entrance','tunnel','fungus','cistern','nursery','cache'].includes(c.room))||(c.room!==null&&(!u.connected(i)||c.terrain==='rock')))||new Set(u.workers.map(w=>w.id)).size!==u.workers.length||u.workers.some(w=>!u.open(w.cell)||!Array.isArray(w.path)||w.path.some(p=>!u.open(p))||!Number.isFinite(w.x)||!Number.isFinite(w.y))||new Set(u.jobs.map(j=>j.cell)).size!==u.jobs.length||u.jobs.some(j=>!valid(j.cell)||!Number.isFinite(j.left)||j.left<0||j.left>j.total))throw Error('Invalid underground topology.');
+  if(u.cells[u.entrance]?.room!=='entrance'||u.count('entrance')!==1||u.cells.some((c,i)=>!c||!['soil','clay','rock','aquifer'].includes(c.terrain)||!(c.room===null||['entrance','tunnel','fungus','cistern','nursery','cache'].includes(c.room))||(c.room!==null&&(!u.connected(i)||c.terrain==='rock'))))throw Error('Invalid underground topology.');
+  if(new Set(u.jobs.map(j=>j.cell)).size!==u.jobs.length||new Set(u.jobs.map(j=>j.id)).size!==u.jobs.length||u.jobs.some(j=>!valid(j.cell)||!Number.isSafeInteger(j.id)||j.id<1||j.id>=u.nextJob||!Number.isFinite(j.total)||j.total<=0||!Number.isFinite(j.left)||j.left<=0||j.left>j.total||!(j.kind==='dig'||j.kind in ROOM_DEFS)||!j.cost||Object.entries(j.cost).some(([k,v])=>!['food','plant','water','protein'].includes(k)||!Number.isFinite(v)||v<0)|| (j.kind==='dig'?(u.open(j.cell)||u.cells[j.cell].terrain==='rock'||!neighbors(j.cell).some(n=>u.open(n))):u.cells[j.cell].room!=='tunnel')))throw Error('Invalid underground jobs.');
+  if(new Set(u.workers.map(w=>w.id)).size!==u.workers.length||u.workers.some(w=>!Number.isSafeInteger(w.id)||w.id<1||!u.open(w.cell)||!Array.isArray(w.path)||w.path.some((p,i)=>!u.open(p)||!neighbors(i?w.path[i-1]:w.cell).includes(p))||!Number.isFinite(w.x)||!Number.isFinite(w.y)||Math.hypot(w.x-cx(w.cell),w.y-cy(w.cell))>1.00001||typeof w.recall!=='boolean'||(w.recall&&w.job!==null)||(w.job!==null&&!u.jobs.some(j=>j.id===w.job&&j.worker===w.id)))||u.jobs.some(j=>j.worker!==null&&!u.workers.some(w=>w.id===j.worker&&w.job===j.id)))throw Error('Invalid underground workers.');
   return u;
  }
 }
 /** A symmetric supply model: zero balances never become negative. */
 export function supplyTick(wallet:UndergroundWallet,population:number,foodSavings:number,shortage:number,dt:number){
+ population=Number.isFinite(population)?Math.max(0,population):0;dt=Number.isFinite(dt)?Math.max(0,dt):0;foodSavings=Number.isFinite(foodSavings)?foodSavings:0;shortage=Number.isFinite(shortage)?Math.max(0,shortage):0;
  const foodRate=population*.072*(1-Math.min(.36,Math.max(0,foodSavings))),waterRate=population*.036;
  const foodDemand=foodRate*dt,waterDemand=waterRate*dt,missing=wallet.food+1e-8<foodDemand||wallet.water+1e-8<waterDemand;
  wallet.food=Math.max(0,wallet.food-foodDemand);wallet.water=Math.max(0,wallet.water-waterDemand);
