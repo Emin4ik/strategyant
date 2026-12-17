@@ -90,8 +90,8 @@ h3 { margin: 14px 0 8px; color: #e8c77a; }
 .queue { display: flex; gap: 4px; margin-top: 6px; }
 .queue .ic { width: 40px; height: 40px; }
 .queue .ic .p { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--amber); }
-.cmdcard { flex: none; width: 300px; display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(3, 1fr); gap: 5px; }
-.cmd { position: relative; padding: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; line-height: 1.1; text-align: center; }
+.cmdcard { flex: none; width: 310px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.cmd { position: relative; min-width: 0; min-height: 0; overflow: hidden; padding: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; line-height: 1.1; text-align: center; }
 .cmd canvas { pointer-events: none; }
 .cmd .hk { position: absolute; top: 2px; left: 4px; font-size: 11px; color: var(--amber); font-weight: bold; }
 .cmd.active { border-color: var(--amber); }

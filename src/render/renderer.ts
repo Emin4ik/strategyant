@@ -575,6 +575,8 @@ export class Renderer {
 /** Minimap renderer. */
 export class Minimap {
   private base: HTMLCanvasElement | null = null;
+  private fogC: HTMLCanvasElement | null = null;
+  private fogImg: ImageData | null = null;
   constructor(public world: World, public viewer: number) {}
 
   setWorld(w: World) {
@@ -611,20 +613,22 @@ export class Minimap {
     if (this.base) ctx.drawImage(this.base, 0, 0, m.w * TILE * sc, m.h * TILE * sc);
     const reveal = w.revealAll;
     const fog = w.fog[this.viewer];
-    // Fog
-    const cell = TILE * sc;
-    ctx.fillStyle = 'rgba(8,6,4,0.92)';
-    for (let ty = 0; ty < m.h; ty++) {
-      for (let tx = 0; tx < m.w; tx++) {
-        const i = ty * m.w + tx;
-        if (!reveal && !fog.explored[i]) ctx.fillRect(tx * cell, ty * cell, cell + 0.5, cell + 0.5);
+    // Fog: one pixel per tile, scaled up.
+    if (!reveal) {
+      if (!this.fogC || this.fogC.width !== m.w) {
+        this.fogC = makeCanvas(m.w, m.h);
+        this.fogImg = this.fogC?.getContext('2d')?.createImageData(m.w, m.h) ?? null;
       }
-    }
-    ctx.fillStyle = 'rgba(8,6,4,0.45)';
-    for (let ty = 0; ty < m.h; ty++) {
-      for (let tx = 0; tx < m.w; tx++) {
-        const i = ty * m.w + tx;
-        if (!reveal && fog.explored[i] && !fog.vis[i]) ctx.fillRect(tx * cell, ty * cell, cell + 0.5, cell + 0.5);
+      if (this.fogC && this.fogImg) {
+        const d = this.fogImg.data;
+        for (let i = 0; i < m.w * m.h; i++) {
+          d[i * 4] = 8;
+          d[i * 4 + 1] = 6;
+          d[i * 4 + 2] = 4;
+          d[i * 4 + 3] = !fog.explored[i] ? 235 : !fog.vis[i] ? 115 : 0;
+        }
+        this.fogC.getContext('2d')!.putImageData(this.fogImg, 0, 0);
+        ctx.drawImage(this.fogC, 0, 0, m.w * TILE * sc, m.h * TILE * sc);
       }
     }
     for (const n of w.nodes) {
@@ -636,7 +640,7 @@ export class Minimap {
       if (b.dead) continue;
       if (!reveal && b.owner !== this.viewer && !(b.seenBy & (1 << this.viewer))) continue;
       ctx.fillStyle = w.players[b.owner]?.color ?? '#999';
-      const s = Math.max(3, b.size * cell);
+      const s = Math.max(3, b.size * TILE * sc);
       ctx.fillRect(b.x * sc - s / 2, b.y * sc - s / 2, s, s);
     }
     for (const u of w.units) {

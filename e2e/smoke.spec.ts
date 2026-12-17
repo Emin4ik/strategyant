@@ -70,5 +70,34 @@ test('menu → skirmish → gather and fight', async ({ page }) => {
   await page.waitForTimeout(300);
   await shot(page, '07-pause');
 
+  // Fast-forward four minutes with the map revealed to look at a grown rival colony and a fight.
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => {
+    type W = { revealAll: boolean; update(): void; events: unknown[]; players: { startX: number; startY: number }[] };
+    const a = (window as unknown as { antEmpire: { session: { world: W; cam: { x: number; y: number; zoom: number } } } }).antEmpire;
+    const w = a.session.world;
+    w.revealAll = true;
+    for (let i = 0; i < 4800; i++) {
+      w.update();
+      w.events.length = 0;
+    }
+    a.session.cam.x = w.players[1].startX;
+    a.session.cam.y = w.players[1].startY;
+  });
+  await page.waitForTimeout(800);
+  await shot(page, '08-rival-colony');
+  await page.evaluate(() => {
+    type U = { owner: number; targetId: number; dead: boolean; x: number; y: number };
+    const a = (window as unknown as { antEmpire: { session: { world: { units: U[] }; cam: { x: number; y: number; zoom: number } } } }).antEmpire;
+    const fighter = a.session.world.units.find((u) => !u.dead && u.owner >= 0 && u.targetId > 0);
+    if (fighter) {
+      a.session.cam.x = fighter.x;
+      a.session.cam.y = fighter.y;
+      a.session.cam.zoom = 1.4;
+    }
+  });
+  await page.waitForTimeout(800);
+  await shot(page, '09-battle');
+
   expect(errors).toEqual([]);
 });
