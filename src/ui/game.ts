@@ -16,6 +16,8 @@ export interface Settings {
   edgeScroll: boolean;
   scrollSpeed: number;
   showHints: boolean;
+  /** Left-click on the ground or a target also gives orders (right-click still works). */
+  simpleMouse: boolean;
 }
 
 export interface SessionHost {
@@ -81,6 +83,8 @@ export class GameSession {
   private cardSig = '';
   private selSig = '';
   private cmds: Cmd[] = [];
+  private barSig = '';
+  private rdrag: { sx: number; sy: number; camX: number; camY: number; moved: boolean } | null = null;
   private tooltip: HTMLElement;
   private overlayEl: HTMLElement | null = null;
   private hintStep = 0;
@@ -116,6 +120,7 @@ export class GameSession {
       </div>
       <div class="notices"></div>
       <div class="objective"></div>
+      <div class="buildbar" data-test="buildbar"></div>
       <div class="bottom">
         <canvas class="minimap" width="174" height="174"></canvas>
         <div class="selpanel"></div>
@@ -134,6 +139,7 @@ export class GameSession {
     this.cam.x = p.startX;
     this.cam.y = p.startY;
     this.bindInput();
+    this.initBuildBar();
     this.resize();
     this.hintHidden = !host.settings.showHints;
     this.notify(world.cfg.mode === 'survival' ? `Survive ${SURVIVAL_WAVES} waves of invaders. Protect your queen!` : 'Grow your colony and destroy every rival queen.', 'good');
@@ -411,6 +417,18 @@ export class GameSession {
       this.mouse.x = e.offsetX;
       this.mouse.y = e.offsetY;
       this.mouse.inside = true;
+      if (this.rdrag) {
+        const rd = this.rdrag;
+        if (!rd.moved && Math.hypot(e.offsetX - rd.sx, e.offsetY - rd.sy) > 8) {
+          rd.moved = true;
+          c.classList.add('panning');
+        }
+        if (rd.moved) {
+          this.cam.x = rd.camX - (e.offsetX - rd.sx) / this.cam.zoom;
+          this.cam.y = rd.camY - (e.offsetY - rd.sy) / this.cam.zoom;
+          this.clampCam();
+        }
+      }
       if (this.drag) {
         if (this.drag.button === 0) {
           this.ov.dragBox = { x0: this.drag.sx, y0: this.drag.sy, x1: e.offsetX, y1: e.offsetY };
@@ -430,8 +448,16 @@ export class GameSession {
     window.addEventListener('mouseup', (e) => this.mouseUp(e));
     c.addEventListener('wheel', (e) => {
       e.preventDefault();
+      // Two-finger trackpad swipes pan; pinch (ctrl+wheel) and mouse wheels zoom.
+      if (!e.ctrlKey && Math.abs(e.deltaX) > 0.5) {
+        this.cam.x += e.deltaX / this.cam.zoom;
+        this.cam.y += e.deltaY / this.cam.zoom;
+        this.clampCam();
+        return;
+      }
       const before = this.screenToWorld(e.offsetX, e.offsetY);
-      this.cam.zoom *= e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      const k = e.ctrlKey ? Math.exp(-e.deltaY * 0.01) : e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      this.cam.zoom *= k;
       this.clampCam();
       const after = this.screenToWorld(e.offsetX, e.offsetY);
       this.cam.x += before.x - after.x;
@@ -483,10 +509,11 @@ export class GameSession {
     if (e.button === 2) {
       if (this.mode !== 'normal') {
         this.setMode('normal');
+        if (this.page === 'build') this.page = 'main';
         return;
       }
-      const t = this.pick(wp.x, wp.y);
-      this.commandAt(wp.x, wp.y, t ? t.id : -1, e.shiftKey);
+      // Right-click gives an order on release; right-drag pans the map.
+      this.rdrag = { sx: e.offsetX, sy: e.offsetY, camX: this.cam.x, camY: this.cam.y, moved: false };
       return;
     }
     if (e.button === 0) {
@@ -500,6 +527,17 @@ export class GameSession {
   }
 
   private mouseUp(e: MouseEvent) {
+    const rd = this.rdrag;
+    if (rd && e.button === 2) {
+      this.rdrag = null;
+      this.canvas.classList.remove('panning');
+      if (!rd.moved) {
+        const wp = this.screenToWorld(rd.sx, rd.sy);
+        const t = this.pick(wp.x, wp.y);
+        this.commandAt(wp.x, wp.y, t ? t.id : -1, e.shiftKey);
+      }
+      return;
+    }
     const d = this.drag;
     this.drag = null;
     this.ov.dragBox = null;
@@ -520,6 +558,14 @@ export class GameSession {
       return;
     }
     this.lastClick = { id: t ? t.id : -1, t: now };
+    // Simple mouse: with your units selected, a left-click on the ground,
+    // a resource or an enemy gives the same order as a right-click.
+    const own = this.ownSelectedUnits();
+    const ownTarget = t && t.kind !== 'resource' && t.owner === 0;
+    if (this.host.settings.simpleMouse && own.length && !ownTarget && !e.ctrlKey) {
+      this.commandAt(wp.x, wp.y, t ? t.id : -1, e.shiftKey);
+      return;
+    }
     if (!t) {
       if (!e.shiftKey) this.select([]);
       return;
@@ -642,7 +688,8 @@ export class GameSession {
       } else if (this.mode !== 'normal' || this.page !== 'main') {
         this.page = 'main';
         this.setMode('normal');
-      } else this.openPause();
+      } else if (this.ov.selected.size) this.select([]);
+      else this.openPause();
       return;
     }
     if (this.overlayEl) return;
@@ -705,6 +752,14 @@ export class GameSession {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     // Command card hotkeys
     const cmd = this.cmds.find((c) => c.key.toLowerCase() === k);
+    if (!cmd && k === 'b') {
+      if (this.pickBuilders()) {
+        this.page = 'build';
+        this.cardSig = '';
+        this.notify('Pick a chamber to build, then click the ground to place it.');
+      }
+      return;
+    }
     if (cmd) {
       e.preventDefault();
       if (cmd.enabled) cmd.run();
@@ -889,8 +944,100 @@ export class GameSession {
     abBtn.disabled = p.abilityCd > 0 || p.pher < ab.cost;
     abBtn.title = `${ab.desc} Costs ${ab.cost} pheromones. Hotkey X.`;
     this.renderCard();
+    this.renderBuildBar();
     this.renderSelection();
     this.renderHint();
+  }
+
+  // ------------------------------------------------------------------ build bar
+
+  /** Make sure some of your workers are selected to build; returns false if you have none. */
+  private pickBuilders(): boolean {
+    const w = this.world;
+    if (this.ownSelectedUnits().some((u) => unitDef(u.type).build)) {
+      const builders = this.ownSelectedUnits().filter((u) => unitDef(u.type).build);
+      this.select(builders.map((u) => u.id));
+      return true;
+    }
+    const workers = w.units.filter((u) => !u.dead && u.owner === 0 && unitDef(u.type).build);
+    if (!workers.length) {
+      this.notify('You have no workers. Click your Queen Chamber and train one.', 'bad');
+      this.host.audio.play('error');
+      return false;
+    }
+    const busy = (u: Unit) => u.order.type === 'build';
+    const score = (u: Unit) => (busy(u) ? 1e9 : 0) + (u.order.type === 'idle' ? 0 : 1e6) + Math.hypot(u.x - this.cam.x, u.y - this.cam.y);
+    workers.sort((a, b) => score(a) - score(b));
+    this.select([workers[0].id]);
+    return true;
+  }
+
+  private startBuild(type: string) {
+    const w = this.world;
+    const def = BUILDINGS[type];
+    const cost = w.scaledCost(0, def.cost);
+    const req = w.missingReq(0, def.requires);
+    if (req || !w.canAfford(0, cost)) {
+      this.notify(req ?? `Not enough resources for the ${def.name}.`, 'bad');
+      this.host.audio.play('error');
+      return;
+    }
+    if (!this.pickBuilders()) return;
+    this.page = 'build';
+    this.setMode('build', type);
+    this.host.audio.play('click');
+    this.notify(`Click the ground to place the ${def.name}. Right-click or Esc cancels.`);
+  }
+
+  private initBuildBar() {
+    const bar = this.root.querySelector('.buildbar') as HTMLElement;
+    const team = this.world.players[0].color;
+    const group = (title: string, cls: string, ids: string[]) =>
+      `<div class="bgroup ${cls}"><div class="btitle">${title}</div><div class="bbtns">${ids
+        .filter((id) => BUILDINGS[id]?.buildable)
+        .map((id) => {
+          const d = BUILDINGS[id];
+          return `<button class="bbtn" data-b="${id}"><img src="${buildingIcon(id, team, 48)}" width="34" height="34" alt=""><span class="hk">${esc(d.hotkey)}</span><span class="bn">${esc(d.name.replace('Acid Defense ', '').replace(' Chamber', '').replace('Defensive ', ''))}</span></button>`;
+        })
+        .join('')}</div></div>`;
+    bar.innerHTML =
+      group('🏠 Build', 'eco', ['nursery', 'storage', 'hatchery', 'farm', 'barracks', 'research', 'healing']) +
+      group('🛡 Defences', 'def', ['tower', 'watchtower', 'tunnel']);
+    bar.querySelectorAll<HTMLButtonElement>('.bbtn').forEach((btn) => {
+      const id = btn.dataset.b!;
+      btn.addEventListener('click', () => this.startBuild(id));
+      btn.addEventListener('mouseenter', () => {
+        const d = BUILDINGS[id];
+        const cost = costHTML(this.world.scaledCost(0, d.cost));
+        const req = this.world.missingReq(0, d.requires);
+        const r = btn.getBoundingClientRect();
+        this.tooltip.innerHTML = `<b>${esc(d.name)}</b> <kbd>B</kbd> <kbd>${esc(d.hotkey)}</kbd><br>${d.desc}${cost ? `<div class="cost">${cost}</div>` : ''}${req ? `<div class="warn">${esc(req)}</div>` : ''}`;
+        this.tooltip.style.display = 'block';
+        this.tooltip.style.left = `${Math.max(4, r.left)}px`;
+        this.tooltip.style.bottom = `${window.innerHeight - r.top + 8}px`;
+      });
+      btn.addEventListener('mouseleave', () => (this.tooltip.style.display = 'none'));
+    });
+  }
+
+  private renderBuildBar() {
+    const w = this.world;
+    const bar = this.root.querySelector('.buildbar') as HTMLElement;
+    const parts: string[] = [];
+    const btns = bar.querySelectorAll<HTMLButtonElement>('.bbtn');
+    btns.forEach((btn) => {
+      const d = BUILDINGS[btn.dataset.b!];
+      const ok = !w.missingReq(0, d.requires) && w.canAfford(0, w.scaledCost(0, d.cost));
+      const active = this.mode === 'build' && this.buildType === d.id;
+      parts.push(`${ok ? 1 : 0}${active ? 1 : 0}`);
+    });
+    const sig = parts.join('');
+    if (sig === this.barSig) return;
+    this.barSig = sig;
+    btns.forEach((btn, i) => {
+      btn.classList.toggle('off', parts[i][0] === '0');
+      btn.classList.toggle('active', parts[i][1] === '1');
+    });
   }
 
   private renderSelection() {
@@ -985,10 +1132,11 @@ export class GameSession {
     const has = (t: string) => w.buildings.some((b) => !b.dead && b.owner === 0 && b.type === t && b.built);
     const army = w.units.filter((u) => !u.dead && u.owner === 0 && !unitDef(u.type).gather && u.type !== 'queen' && u.type !== 'scout').length;
     const steps: [boolean, string][] = [
-      [p.stats.gathered >= 60, 'Drag a box around your <b>workers</b>, then right-click a seed pile, leaf or droplet to gather.'],
-      [has('nursery'), 'Select a worker, press <kbd>B</kbd> then <kbd>E</kbd> and click to place a <b>Nursery</b> (+10 population).'],
-      [has('hatchery'), 'Build a <b>Hatchery</b> (<kbd>B</kbd>, <kbd>Q</kbd>). It unlocks the Barracks.'],
-      [has('barracks'), 'Build a <b>Barracks</b> (<kbd>B</kbd>, <kbd>R</kbd>) to train soldiers.'],
+      [p.stats.gathered >= 60, 'Drag a box around your <b>workers</b>, then click a seed pile, leaf or droplet to gather.'],
+      [has('nursery'), 'Click <b>Nursery</b> on the build bar (bottom left), then click the ground to place it (+10 population).'],
+      [has('hatchery'), 'Build a <b>Hatchery</b> from the build bar. It unlocks the Barracks.'],
+      [has('barracks'), 'Build a <b>Barracks</b> from the build bar to train soldiers.'],
+      [has('tower'), 'Guard your nest: build an <b>Acid Tower</b> from the <b>Defences</b> group.'],
       [army >= 8, 'Click the Barracks and train <b>8 soldiers or spitters</b>. Set a rally point with a right-click.'],
     ];
     while (this.hintStep < steps.length && steps[this.hintStep][0]) this.hintStep++;
@@ -1067,6 +1215,7 @@ export class GameSession {
     const o = this.overlay(`<h2>Settings</h2>${slider('master', 'Master volume')}${slider('music', 'Music')}${slider('sfx', 'Sound effects')}${slider('ambient', 'Ambience')}
       <div class="row"><label>Edge scrolling</label><input type="checkbox" data-c="edgeScroll" ${s.edgeScroll ? 'checked' : ''}></div>
       <div class="row"><label>Show hints</label><input type="checkbox" data-c="showHints" ${s.showHints ? 'checked' : ''}></div>
+      <div class="row"><label>Left-click also gives orders</label><input type="checkbox" data-c="simpleMouse" ${s.simpleMouse ? 'checked' : ''}></div>
       <div class="foot"><button data-a="back">Back</button></div>`);
     o.querySelectorAll('input[type=range]').forEach((el) => el.addEventListener('input', () => {
       const k = (el as HTMLInputElement).dataset.k as 'master' | 'music' | 'sfx' | 'ambient';
@@ -1076,7 +1225,7 @@ export class GameSession {
       this.host.saveSettings();
     }));
     o.querySelectorAll('input[type=checkbox]').forEach((el) => el.addEventListener('change', () => {
-      const k = (el as HTMLInputElement).dataset.c as 'edgeScroll' | 'showHints';
+      const k = (el as HTMLInputElement).dataset.c as 'edgeScroll' | 'showHints' | 'simpleMouse';
       s[k] = (el as HTMLInputElement).checked;
       if (k === 'showHints') this.hintHidden = !s.showHints;
       this.host.saveSettings();
@@ -1087,11 +1236,13 @@ export class GameSession {
   private openHelp() {
     const o = this.overlay(`<h2>Controls</h2><div class="help"><ul>
       <li>Left-click or drag a box to select. Double-click or <kbd>Ctrl</kbd>+click selects all of that type on screen.</li>
-      <li>Right-click: move, gather, attack, help build, or set a rally point.</li>
+      <li>Right-click (or left-click, with simple mouse on): move, gather, attack, help build, or set a rally point.</li>
+      <li>Build chambers and defences from the bar above the minimap, or <kbd>B</kbd> then a letter.</li>
       <li><kbd>A</kbd> attack-move · <kbd>P</kbd> patrol · <kbd>S</kbd> stop · <kbd>H</kbd> hold · <kbd>B</kbd> build menu · <kbd>Shift</kbd> queue orders.</li>
       <li><kbd>Ctrl</kbd>+<kbd>1-9</kbd> make a group, <kbd>1-9</kbd> select it, press twice to jump to it.</li>
       <li><kbd>X</kbd> colony ability · <kbd>.</kbd> next idle worker · <kbd>Space</kbd> last alert · <kbd>Home</kbd> your queen.</li>
-      <li>Arrow keys, screen edges or middle-drag move the camera. Mouse wheel zooms. <kbd>Esc</kbd> opens this menu.</li></ul></div>
+      <li>Arrow keys, screen edges, right- or middle-drag, or a two-finger swipe move the camera. Mouse wheel or pinch zooms toward the cursor.</li>
+      <li><kbd>Esc</kbd> clears the selection, then opens this menu.</li></ul></div>
       <div class="foot"><button data-a="back">Back</button></div>`);
     o.querySelector('[data-a=back]')!.addEventListener('click', () => this.openPause());
   }

@@ -214,6 +214,7 @@ export class Menus {
       <div class="row"><label>Scroll speed</label><input type="range" min="0.4" max="2" step="0.1" value="${s.scrollSpeed}" data-k="scrollSpeed"></div>
       <div class="row"><label>Edge scrolling</label><input type="checkbox" data-c="edgeScroll" ${s.edgeScroll ? 'checked' : ''}></div>
       <div class="row"><label>Show hints</label><input type="checkbox" data-c="showHints" ${s.showHints ? 'checked' : ''}></div>
+      <div class="row"><label>Left-click also gives orders</label><input type="checkbox" data-c="simpleMouse" ${s.simpleMouse ? 'checked' : ''}></div>
       <div class="foot"><button data-a="back">Back</button></div>`);
     c.querySelectorAll('input[type=range]').forEach((el) => el.addEventListener('input', () => {
       const k = (el as HTMLInputElement).dataset.k as 'master' | 'music' | 'sfx' | 'ambient' | 'scrollSpeed';
@@ -222,7 +223,7 @@ export class Menus {
       this.host.saveSettings();
     }));
     c.querySelectorAll('input[type=checkbox]').forEach((el) => el.addEventListener('change', () => {
-      const k = (el as HTMLInputElement).dataset.c as 'edgeScroll' | 'showHints';
+      const k = (el as HTMLInputElement).dataset.c as 'edgeScroll' | 'showHints' | 'simpleMouse';
       s[k] = (el as HTMLInputElement).checked;
       this.host.saveSettings();
     }));

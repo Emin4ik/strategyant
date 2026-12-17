@@ -7,7 +7,7 @@ import { Menus } from './ui/menus';
 import './ui/style.css';
 
 const SETTINGS_KEY = 'antEmpire.settings';
-const DEFAULTS: Settings = { master: 0.8, music: 0.5, sfx: 0.8, ambient: 0.5, edgeScroll: true, scrollSpeed: 1, showHints: true };
+const DEFAULTS: Settings = { master: 0.8, music: 0.5, sfx: 0.8, ambient: 0.5, edgeScroll: true, scrollSpeed: 1, showHints: true, simpleMouse: true };
 
 function loadSettings(): Settings {
   try {

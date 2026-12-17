@@ -52,7 +52,16 @@ test('menu → skirmish → gather and fight', async ({ page }) => {
   await page.keyboard.press('b');
   await page.waitForTimeout(300);
   await shot(page, '05-build-menu');
-  await page.keyboard.press('Escape'); // back from the build page; a second Escape would pause
+  await page.keyboard.press('Escape'); // back from the build page
+
+  // The always-visible build bar: pick a Nursery and hover a spot to place it.
+  await expect(page.locator('.bbtn[data-b=nursery]')).toBeVisible();
+  await page.locator('.bbtn[data-b=nursery]').click();
+  await page.mouse.move(box.x + box.width * 0.62, box.y + box.height * 0.42, { steps: 4 });
+  await page.waitForTimeout(300);
+  await shot(page, '05b-build-bar');
+  await page.mouse.click(box.x + box.width * 0.62, box.y + box.height * 0.42);
+  await page.keyboard.press('Escape');
 
   // Let the colonies grow.
   await page.waitForTimeout(15000);
@@ -64,6 +73,12 @@ test('menu → skirmish → gather and fight', async ({ page }) => {
   expect(state.time).toBeGreaterThan(12);
   expect(state.gathered).toBeGreaterThan(0);
   await shot(page, '06-twenty-seconds');
+  await page.evaluate(() => {
+    const a = (window as unknown as { antEmpire: { session: { cam: { zoom: number } } } }).antEmpire;
+    a.session.cam.zoom = 1.7;
+  });
+  await page.waitForTimeout(600);
+  await shot(page, '06b-closeup');
 
   // Pause menu.
   await page.locator('[data-act=menu]').click();
