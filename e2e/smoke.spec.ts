@@ -40,8 +40,7 @@ test('menu → skirmish → gather and fight', async ({ page }) => {
   await page.waitForTimeout(500);
   await shot(page, '04-selection');
 
-  // Build menu ghost.
-  await page.keyboard.press('Escape');
+  // Build menu for a single worker.
   const wid = await page.evaluate(() => {
     const a = (window as unknown as { antEmpire: Hook }).antEmpire;
     const w = a.session!.world.units.find((u) => u.owner === 0 && u.type === 'worker');
@@ -55,7 +54,7 @@ test('menu → skirmish → gather and fight', async ({ page }) => {
   await shot(page, '05-build-menu');
   await page.keyboard.press('Escape'); // back from the build page; a second Escape would pause
 
-  // Let up and let the colonies grow.
+  // Let the colonies grow.
   await page.waitForTimeout(15000);
   const state = await page.evaluate(() => {
     const a = (window as unknown as { antEmpire: Hook }).antEmpire;
