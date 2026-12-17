@@ -1619,12 +1619,8 @@ export class World {
     const edge = this.rng.int(0, 3);
     for (let i = 0; i < count; i++) {
       const t = this.rng.pick(pool);
-      let x = 0, y = 0;
       const k = this.rng.range(0.15, 0.85);
-      if (edge === 0) [x, y] = [W * k, 60];
-      else if (edge === 1) [x, y] = [W - 60, H * k];
-      else if (edge === 2) [x, y] = [W * k, H - 60];
-      else [x, y] = [60, H * k];
+      const [x, y] = edge === 0 ? [W * k, 60] : edge === 1 ? [W - 60, H * k] : edge === 2 ? [W * k, H - 60] : [60, H * k];
       const c = this.spawnUnit(NATURE, t, x, y);
       c.homeX = human.startX;
       c.homeY = human.startY;

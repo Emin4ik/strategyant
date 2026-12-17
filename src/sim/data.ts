@@ -242,7 +242,7 @@ export const CREATURES: Record<string, UnitDef> = {
 export const BUILDINGS: Record<string, BuildingDef> = {
   queen: {
     id: 'queen', name: "Queen's Chamber", desc: 'Colony headquarters. Stores resources, trains workers, grows pheromones.',
-    cost: {}, buildTime: 1, hp: 2200, armor: 4, size: 4, vision: 340, hotkey: '', pop: 10, dropoff: true,
+    cost: {}, buildTime: 1, hp: 2200, armor: 4, size: 4, vision: 340, hotkey: '', pop: 15, dropoff: true,
     produces: ['worker', 'scout'], territory: 900, buildable: false,
   },
   hatchery: {
