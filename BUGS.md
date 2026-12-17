@@ -1,5 +1,5 @@
 # Known limitations / bugs
-- Full browser smoke and visual inspection not completed locally (browser binary absent; download denied). CI is required before integration.
+- Local Chromium smoke passed after installing a temporary browser binary from npm. Remote CI and review are still required before integration.
 - Pathfinding is a basic grid plus local steering; tight clusters can snag and need more exhaustive collision testing.
 - Seeded initial maps are deterministic, but restoring resets RNG state; exact subsequent AI replay is not guaranteed.
 - Three biome variants currently differ mainly by terrain palette; map obstacles use a common layout.

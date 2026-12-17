@@ -4,4 +4,4 @@
 - Added procedural terrain, three biome palettes, original Canvas ant artwork, selection, formations, command groups, research, population cap, production queues, fog, minimap, local save/load, skirmish and sandbox.
 - Implemented opt-in synthesized effects, ambient soundtrack and independent audio sliders.
 - Added 13 automated engine tests, browser smoke script, TypeScript config, CI, Pages release workflow and standalone preview build.
-- Known: browser validation pending in CI. No claim of stable release.
+- Local browser smoke, standalone file launch and TypeScript validation passed. Fixed menu headline overflow, fog edges and camera framing. Remote CI/review pending; no claim of stable release.

@@ -2,14 +2,14 @@ import {Game,W,H,CELL,COLS,ROWS,random,type Entity,type Point,type Node} from '.
 import {FACTIONS,BIOMES,BUILDINGS,UNITS} from './data.js';
 export const resourceColors={food:'#e9c675',plant:'#a0c96f',protein:'#d78059',water:'#75c3d6',pheromone:'#cfadea'};
 export class Renderer{
- canvas:HTMLCanvasElement;ctx:CanvasRenderingContext2D;mini:HTMLCanvasElement;terrain:HTMLCanvasElement;
+ canvas:HTMLCanvasElement;ctx:CanvasRenderingContext2D;mini:HTMLCanvasElement;terrain:HTMLCanvasElement;fog:HTMLCanvasElement;
  camera={x:280,y:340,z:1};width=0;height=0;ratio=1;world:Game|null=null;selection=new Set<number>();drag:{a:Point,b:Point}|null=null;cursor:Point={x:0,y:0};placement:string|null=null;stamp=0;
- constructor(canvas:HTMLCanvasElement,mini:HTMLCanvasElement){this.canvas=canvas;this.mini=mini;this.ctx=canvas.getContext('2d')!;this.terrain=document.createElement('canvas');this.terrain.width=W;this.terrain.height=H;this.resize();}
+ constructor(canvas:HTMLCanvasElement,mini:HTMLCanvasElement){this.canvas=canvas;this.mini=mini;this.ctx=canvas.getContext('2d')!;this.terrain=document.createElement('canvas');this.terrain.width=W;this.terrain.height=H;this.fog=document.createElement("canvas");this.fog.width=COLS;this.fog.height=ROWS;this.resize();}
  resize(){this.ratio=Math.min(devicePixelRatio||1,2);this.width=window.innerWidth;this.height=window.innerHeight;this.canvas.width=this.width*this.ratio;this.canvas.height=this.height*this.ratio;}
- setWorld(g:Game){this.world=g;this.selection.clear();this.camera={x:280,y:340,z:1};this.buildTerrain();}
+ setWorld(g:Game){this.world=g;this.selection.clear();this.camera={x:280,y:340,z:1};this.clamp();this.buildTerrain();}
  screen(p:Point){return {x:(p.x-this.camera.x)*this.camera.z+this.width/2,y:(p.y-this.camera.y)*this.camera.z+this.height*.43};}
  point(p:Point){return {x:(p.x-this.width/2)/this.camera.z+this.camera.x,y:(p.y-this.height*.43)/this.camera.z+this.camera.y};}
- clamp(){this.camera.x=Math.max(0,Math.min(W,this.camera.x));this.camera.y=Math.max(0,Math.min(H,this.camera.y));}
+ clamp(){const z=this.camera.z,half=this.width/(2*z),top=this.height*.43/z,bottom=(this.height*.57-200)/z;this.camera.x=half*2>=W?W/2:Math.max(half,Math.min(W-half,this.camera.x));this.camera.y=top+bottom>=H?H/2:Math.max(top,Math.min(H-Math.max(0,bottom),this.camera.y));}
  zoom(scale:number,p:Point){const a=this.point(p);this.camera.z=Math.max(.4,Math.min(2.5,this.camera.z*scale));const b=this.point(p);this.camera.x+=a.x-b.x;this.camera.y+=a.y-b.y;this.clamp();}
  buildTerrain(){const g=this.world!,c=this.terrain.getContext('2d')!,rnd=random(g.config.seed+99),base=BIOMES[g.config.biome].ground;c.fillStyle=base;c.fillRect(0,0,W,H);
   for(let i=0;i<440;i++){const x=rnd()*W,y=rnd()*H,r=25+rnd()*120;const grad=c.createRadialGradient(x,y,0,x,y,r);grad.addColorStop(0,i%3===0?'#a6a36b36':i%3===1?'#10271555':'#77533144');grad.addColorStop(1,'#0000');c.fillStyle=grad;c.fillRect(x-r,y-r,r*2,r*2);}
@@ -25,7 +25,7 @@ export class Renderer{
   for(const n of g.nodes)if(n.amount>0&&inView(n)&& (menu||g.seen(n)))drawResource(c,n);
   for(const e of [...g.entities].sort((a,b)=>a.y-b.y))if(inView(e)&&(menu||e.team===0||g.canSee(e))){if(e.category==='building')drawBuilding(c,e,g,this.selection.has(e.id));else drawAnt(c,e,g,this.selection.has(e.id));}
   for(const e of g.effects){c.strokeStyle=e.color;c.globalAlpha=e.ttl/.23;c.lineWidth=2;c.beginPath();c.moveTo(e.x,e.y);c.lineTo(e.tx,e.ty);c.stroke();}c.globalAlpha=1;
-  if(!menu){for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){const i=y*COLS+x;if(!g.visible[i]){c.fillStyle=g.explored[i]?'#131b14a6':'#0a130eea';c.fillRect(x*CELL,y*CELL,CELL+.3,CELL+.3);}}
+  if(!menu){const fc=this.fog.getContext('2d')!;fc.clearRect(0,0,COLS,ROWS);for(let i=0;i<g.visible.length;i++){if(!g.visible[i]){fc.fillStyle=g.explored[i]?'#131b14a6':'#0a130eea';fc.fillRect(i%COLS,Math.floor(i/COLS),1,1);}}c.imageSmoothingEnabled=true;c.drawImage(this.fog,0,0,COLS*CELL,ROWS*CELL);
    if(this.placement){const p=this.point(this.cursor),r=BUILDINGS[this.placement as keyof typeof BUILDINGS].radius;c.strokeStyle=g.canPlace(0,this.placement as keyof typeof BUILDINGS,p)?'#b4e399':'#ff8359';c.fillStyle=c.strokeStyle+'35';ellipse(c,p.x,p.y,r,r);c.fill();c.lineWidth=2;c.stroke();}
   }c.restore();if(this.drag){const {a,b}=this.drag;c.fillStyle='#b4d98d22';c.strokeStyle='#c9e8a8';c.lineWidth=1;c.fillRect(a.x,a.y,b.x-a.x,b.y-a.y);c.strokeRect(a.x,a.y,b.x-a.x,b.y-a.y);}
   if(!menu)this.drawMini();

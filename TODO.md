@@ -1,5 +1,6 @@
 # Pending work
-- [ ] Review browser screenshots and CI results; fix any browser-only regressions.
+- [x] Local browser smoke and screenshot review; fixed title overlap, fog edge and camera framing.
+- [ ] Verify remote CI and review; do not merge before checks and review requirements.
 - [ ] Enable Pages using GitHub Actions, following review and release to main.
 - [ ] Add underground/surface traversal and tunnels, builder-specific construction orders, supply depletion/upkeep.
 - [ ] Add exclusive faction units/abilities, more unit types, research timings and deeper prerequisites.
